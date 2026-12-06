@@ -18,6 +18,9 @@
 #      (docker compose: the embedded DNS knows the service name);
 #   2. otherwise the first `skein-api.<search domain>`, in the order of the
 #      search list, that resolves (Kubernetes: `skein-api.<namespace>.svc...`).
+# Only the DNS name servers of resolv.conf are asked, as nginx's resolver will
+# ask them: /etc/hosts entries (compose `extra_hosts`, Kubernetes
+# `hostAliases`, `docker run --add-host`) do not count.
 # No candidate resolves: the script fails, writes no file and the container
 # does not start, as before this upstream existed (a static upstream name that
 # does not resolve stops nginx too).
@@ -25,10 +28,9 @@
 # The name servers of the `resolver` line are the `nameserver` entries of
 # resolv.conf, the same servers that answered here.
 #
-# Seam for tests (the image sets neither variable):
-#   SKEIN_NGINX_RESOLV_CONF  resolv.conf to read      (default /etc/resolv.conf)
-#   SKEIN_NGINX_CONF_DIR     directory of the output  (default /tmp/skein-nginx,
-#                            the path nginx.conf includes)
+# The resolv.conf read is /etc/resolv.conf. The image tests pass a fixture as
+# the first argument when they run the script by hand; the base image's
+# /docker-entrypoint.sh runs it without arguments.
 # The resolver program is `dig` (bind-tools), found through PATH.
 #
 # Only /tmp is written: the Kubernetes manifest runs this image with a
@@ -37,8 +39,9 @@
 set -eu
 
 me='40-skein-mcp-upstream.sh'
-resolv_conf="${SKEIN_NGINX_RESOLV_CONF:-/etc/resolv.conf}"
-conf_dir="${SKEIN_NGINX_CONF_DIR:-/tmp/skein-nginx}"
+resolv_conf="${1:-/etc/resolv.conf}"
+# The path nginx.conf includes.
+conf_dir='/tmp/skein-nginx'
 conf_file="${conf_dir}/mcp-upstream.conf"
 
 # The service name and port of the MCP listener of skein-api. A non-standard
@@ -46,12 +49,18 @@ conf_file="${conf_dir}/mcp-upstream.conf"
 api_name='skein-api'
 api_port='5104'
 
-# How long nginx keeps a DNS answer for the upstream name: after skein-api
-# gets a new address, nginx sends to it at the latest this long afterwards.
+# How long nginx keeps a DNS answer for the upstream name before it asks
+# again. A new address of skein-api is used once such a later query has
+# succeeded.
 resolver_valid='10s'
 
 # A stale file from an earlier start must not outlive a failed one.
 rm -f "$conf_file"
+
+if ! command -v dig >/dev/null 2>&1; then
+    echo "$me: error: dig not found in PATH (package bind-tools); it is needed to check that ${api_name} resolves" >&2
+    exit 1
+fi
 
 if [ ! -r "$resolv_conf" ]; then
     echo "$me: error: cannot read $resolv_conf" >&2
@@ -70,13 +79,24 @@ search_domains=$(awk '$1 == "search" || $1 == "domain" { line = $0 } END {
     for (i = 2; i <= n; i++) if (f[i] != "") print f[i]
 }' "$resolv_conf")
 
-# Prints the name when one of the name servers answers it with an address.
+# Prints the answer of one query. A name without an address is an empty
+# answer with exit 0; any other failure of dig (a server that does not answer,
+# an address dig cannot use) is reported on stderr and counts as no answer.
+query() {
+    if q_answer=$(dig +short +nosearch +time=2 +tries=2 "@$1" "$2" "$3"); then
+        printf '%s\n' "$q_answer"
+    else
+        q_status=$?
+        echo "$me: warning: dig @$1 $2 $3 failed with exit status $q_status: $q_answer" >&2
+    fi
+}
+
+# Succeeds when one of the name servers answers the name with an address.
 # dig applies no search domain unless asked (+search), so the name is asked
 # exactly as nginx will ask it.
 resolves() {
     for ns in $nameservers; do
-        answer=$( { dig +short +nosearch +time=2 +tries=2 "@$ns" "$1" A
-                    dig +short +nosearch +time=2 +tries=2 "@$ns" "$1" AAAA; } 2>/dev/null || true)
+        answer=$(query "$ns" "$1" A; query "$ns" "$1" AAAA)
         if printf '%s\n' "$answer" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9A-Fa-f]*:[0-9A-Fa-f:.]+$'; then
             return 0
         fi
@@ -100,7 +120,7 @@ else
 fi
 
 if [ -z "$chosen" ]; then
-    echo "$me: error: cannot resolve ${api_name} as it is or with a search domain of ${resolv_conf} ($(printf '%s ' $search_domains)); the MCP listener of skein-api must be reachable under that name" >&2
+    echo "$me: error: cannot resolve ${api_name}, as it is or with a search domain ($(echo $search_domains)), through the name servers of ${resolv_conf} ($(echo $nameservers)); /etc/hosts is not used. The MCP listener of skein-api must be reachable under that name in DNS" >&2
     exit 1
 fi
 
