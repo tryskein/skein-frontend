@@ -2,9 +2,11 @@
 
 The Skein web UI: a React 19 + Vite + TypeScript + Mantine 7 + TanStack Query
 SPA, served by nginx from this repository's image. nginx is the only public
-entry point of Skein: it serves the bundle and proxies `/api/`, `/hub`,
-`/mcp`, `/oauth2/` and `/.well-known/oauth-protected-resource[/mcp]` to
-skein-web.
+entry point of Skein: it serves the bundle, proxies `/api/`, `/hub` and
+`/oauth2/` to skein-web (`skein-web:8080`), and the paths of programmatic
+clients — `/mcp`, `/agent/v1` and
+`/.well-known/oauth-protected-resource[/mcp]` — to the MCP listener of
+skein-api (`skein-api:5104`).
 
 This repository is cloned into `skein/projects/skein-frontend/` of the
 umbrella workspace (`https://github.com/tryskein/skein`). The umbrella
@@ -29,6 +31,8 @@ Read it before changing this repository.
 | `browser/` | Playwright e2e: config, group registry `groups.mjs`, specs `e2e/` |
 | `scripts/` | browser harness, test-selector guard, mutation guard |
 | `nginx.conf`, `nginx-*-headers.conf` | runtime server config and header snippets |
+| `docker-entrypoint.d/` | start-up script of the image: writes the skein-api upstream that `nginx.conf` includes |
+| `image/` | image tests (progon kind `image`), own vitest config |
 | `docs/env-reference.md` | every environment variable and build argument |
 
 ## Commands
@@ -44,8 +48,11 @@ docker build --build-arg APP_VERSION=dev -t skein-frontend .
 
 The dev server needs a running backend. `VITE_PROXY_TARGET` defaults to
 `http://localhost:8080`, the local stack of the umbrella. The image listens on
-5102, and nginx proxies to the literal `http://skein-web:8080`. `PORT` does
-not change the nginx port (see `docs/env-reference.md`).
+5102. nginx proxies to the literal `http://skein-web:8080` and, for the paths
+of programmatic clients, to the upstream `skein_api_mcp` (`skein-api`, port
+5104), which `docker-entrypoint.d/40-skein-mcp-upstream.sh` writes into `/tmp`
+at container start. `PORT` does not change the nginx port. Both backends are
+described in `docs/env-reference.md`, section "Backend addresses".
 
 ## Conventions
 

@@ -10,12 +10,14 @@ Skein is three services plus an umbrella repository:
 
 - **skein-frontend** (this repository) is the SPA and its nginx. nginx is the
   only public entry point. It serves the bundle and proxies `/api/`, `/hub`
-  (SignalR), `/mcp`, `/oauth2/` and `/.well-known/oauth-protected-resource`
-  to skein-web.
+  (SignalR) and `/oauth2/` to skein-web (`skein-web:8080`). The paths of
+  programmatic clients — `/mcp`, `/agent/v1` and
+  `/.well-known/oauth-protected-resource[/mcp]` — go straight to the MCP
+  listener of skein-api (`skein-api:5104`).
 - [skein-web](https://github.com/tryskein/skein-web) is the .NET BFF: cookie
-  sessions, the SignalR hub, and the MCP proxy.
+  sessions and the SignalR hub.
 - [skein-api](https://github.com/tryskein/skein-api) is the Go backend: the
-  REST API, MCP, and the database.
+  REST API, the MCP listener for agents, and the database.
 - [skein](https://github.com/tryskein/skein) is the umbrella repository with
   compose files, cross-service harnesses and the overall docs. See its
   [README](https://github.com/tryskein/skein/blob/main/README.md) and
@@ -70,8 +72,13 @@ The production image:
 docker build --build-arg APP_VERSION=1.2.3 -t skein-frontend .
 ```
 
-It listens on port 5102 and expects skein-web at `http://skein-web:8080` on
-the same network. `APP_VERSION` is written to `/version.json`. The SPA polls
+It listens on port 5102 and expects skein-web at `http://skein-web:8080` and
+the MCP listener of skein-api at port 5104 of `skein-api` on the same network.
+A start-up script finds the skein-api name and writes the nginx upstream for
+it into `/tmp`; nginx then finds a new address of skein-api by name without a
+restart. The container does not start when `skein-api` does not resolve.
+Details are in [`docs/env-reference.md`](docs/env-reference.md#backend-addresses).
+`APP_VERSION` is written to `/version.json`. The SPA polls
 that file and offers a reload when a new version is deployed. Published
 images are at `ghcr.io/tryskein/skein-frontend`.
 
@@ -97,7 +104,8 @@ npm test                 # unit tests (vitest)
 npm run test:mutation    # mutation testing (StrykerJS), advisory
 ```
 
-The end-to-end suite covers the whole product. It lives in `browser/e2e/` and
+The image tests (`image/`) build the image and run it on the test VMs with
+`progon frontend image`. The end-to-end suite covers the whole product. It lives in `browser/e2e/` and
 runs from the umbrella with `./scripts/e2e-test.sh`. Commands, narrowed runs
 and prerequisites are in the [`## Testing`](AGENTS.md#testing) section of
 `AGENTS.md`.

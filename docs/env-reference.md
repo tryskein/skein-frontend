@@ -11,8 +11,9 @@ backend at runtime through `GET /api/auth/config`. That is deliberate — a valu
 baked into a bundle at build time would be wrong for every install that reuses
 the image.
 
-What remains is one variable for the Vite dev server, plus a few build-time and
-container-level knobs that belong to other tools. They are all listed below.
+What remains is one variable for the Vite dev server, two test seams of the
+image's start-up script, plus a few build-time and container-level knobs that
+belong to other tools. They are all listed below.
 
 No test compares this file with the code, so any new `process.env.*` or
 `import.meta.env.*` read must be added here in the same change.
@@ -59,6 +60,20 @@ No test compares this file with the code, so any new `process.env.*` or
 - **Read at:** test run time only. Neither the dev server, the build nor the
   production bundle reads it.
 
+#### `SKEIN_NGINX_RESOLV_CONF`, `SKEIN_NGINX_CONF_DIR`
+
+- **Purpose:** the test seam of the image's start-up script
+  `docker-entrypoint.d/40-skein-mcp-upstream.sh` (see "Backend addresses"
+  below). `SKEIN_NGINX_RESOLV_CONF` is the resolv.conf it reads,
+  `SKEIN_NGINX_CONF_DIR` the directory it writes `mcp-upstream.conf` into.
+  `image/start-script.test.ts` sets both to run the script against a fixture.
+- **Required:** no · **Defaults:** `/etc/resolv.conf` and `/tmp/skein-nginx`.
+- **If unset:** the defaults. The image sets neither. `/tmp/skein-nginx` is
+  the path `nginx.conf` includes, so a container that sets
+  `SKEIN_NGINX_CONF_DIR` to anything else does not start (nginx finds no
+  upstream file).
+- **Read at:** container start, by the script only.
+
 ---
 
 <!-- unchecked:begin -->
@@ -94,13 +109,63 @@ whoever builds or deploys the image will come across them.
   prefix to reach the browser at all — and it must be added to this file.
 <!-- unchecked:end -->
 
-## No variable for the backend address
+## Backend addresses
 
-The backend address in `nginx.conf` is the literal `http://skein-web:8080`. The
-file contains no `${…}` placeholder, and the Dockerfile installs no entrypoint
-hook: it copies `nginx.conf` straight to `conf.d/default.conf`. An earlier
-comment in the file named a `SKEIN_BFF_URL` templated by `envsubst`; no such
-variable is read. To point the proxy somewhere else, edit the file and rebuild.
+No variable sets a backend address. nginx proxies to two backends:
+
+- **skein-web** — `/api/`, `/hub` and `/oauth2/` go to the literal
+  `http://skein-web:8080` of `nginx.conf`. The file contains no `${…}`
+  placeholder, and the base image's template mechanism (`envsubst`) is not
+  used; an earlier comment in the file named a `SKEIN_BFF_URL`, and no such
+  variable is read. nginx resolves this name once, when it loads its
+  configuration: when `skein-web` does not resolve, nginx does not start.
+- **skein-api, MCP listener** — the paths of programmatic clients, `/mcp`,
+  `/agent/v1` and `/.well-known/oauth-protected-resource[/mcp]`, go to the
+  upstream `skein_api_mcp`, port **5104** of `skein-api`. Nothing goes to
+  skein-web for these paths.
+
+The skein-api upstream is not part of `nginx.conf`. At container start the
+script `/docker-entrypoint.d/40-skein-mcp-upstream.sh` (from
+`docker-entrypoint.d/` of this repository; the base image's
+`/docker-entrypoint.sh` runs it before nginx) writes
+`/tmp/skein-nginx/mcp-upstream.conf`, and `nginx.conf` includes that file:
+
+```nginx
+upstream skein_api_mcp {
+    zone skein_api_mcp 64k;
+    resolver <every nameserver of /etc/resolv.conf> valid=10s;
+    server <name>:5104 resolve;
+}
+```
+
+- **Re-resolution.** `resolve` makes nginx look the name up again whenever its
+  cached answer expires, at most 10 s (`valid=10s`) after it was received. When
+  the skein-api container is recreated with another address (docker compose),
+  nginx sends to the new address within that time, without a restart.
+- **The name.** nginx's resolver does not apply the search domains of
+  resolv.conf, so the script picks the name nginx can resolve as it is: the
+  bare `skein-api` when a name server resolves it (docker compose), otherwise
+  the first `skein-api.<search domain>` in the order of the `search` line that
+  resolves (Kubernetes, where the Service is
+  `skein-api.<namespace>.svc.<cluster domain>`). It asks with `dig` from the
+  image.
+- **Failure.** When no candidate resolves, the script prints
+  `40-skein-mcp-upstream.sh: error: cannot resolve skein-api …`, writes no file
+  and exits non-zero, and the container does not start. skein-api (or its
+  Service) must exist before this container starts: in compose, make the
+  frontend service depend on skein-api.
+- **Read-only root.** Only `/tmp` is written, so the image runs with
+  `readOnlyRootFilesystem` and `/tmp` as its only writable volume. Without a
+  writable `/tmp` the script fails and the container does not start.
+- **Another port.** The standard delivery uses 5104 everywhere. A different
+  `SKEIN_MCP_PORT` of skein-api needs the same number on every hop: the
+  containerPort and Service port of skein-api, the targets of your routes, and
+  this nginx — the literal `api_port` of the script, in your own build of the
+  image (or your own nginx in front). Otherwise nginx connects to 5104 and
+  gets a refused connection.
+
+To point either proxy somewhere else, edit `nginx.conf` or the script and
+rebuild.
 
 ## No variable for search indexing
 
