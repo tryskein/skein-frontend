@@ -2,6 +2,18 @@
 
 All notable changes to **skein-frontend** (React 19 + Vite + TypeScript + Mantine 7 SPA).
 
+## [2.3.0] - 2026-12-06
+
+- nginx sends `/mcp`, `/agent/v1` and the OAuth protected-resource documents to the MCP listener of skein-api (port 5104) instead of skein-web, and follows a new address of skein-api without a restart (sk-907.3).
+- Security: DOMPurify 3.5.1 (GHSA-hrxw-jjj6-2g2j) (sk-1137).
+
+### Upgrade notes
+
+- **Kubernetes or your own ingress:** route `/mcp`, `/agent/v1` and `/.well-known/oauth-protected-resource*` to skein-api port 5104; this nginx stays a fallback for them. See the skein-api 2.4.0 notes and umbrella `DEPLOYMENT-NOTES.md`, section 6 (sk-907.3).
+- Requires skein-api 2.4.0; upgrade together with skein-web 2.2.0 (sk-907.3).
+- The container does not start until the name `skein-api` resolves: in compose skein-frontend depends on skein-api, in Kubernetes the Service `skein-api` must exist first (sk-907.3).
+- With a read-only root file system, `/tmp` must stay writable (sk-907.3).
+
 ## [2.2.0] - 2026-11-25
 
 - The instance is closed to search engines: `robots.txt` disallows
