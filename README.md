@@ -8,12 +8,18 @@ single-page app and the nginx image that serves it.
 
 Skein is three services plus an umbrella repository:
 
-- **skein-frontend** (this repository) is the SPA and its nginx. nginx is the
-  only public entry point. It serves the bundle and proxies `/api/`, `/hub`
-  (SignalR) and `/oauth2/` to skein-web (`skein-web:8080`). The paths of
-  programmatic clients — `/mcp`, `/agent/v1` and
-  `/.well-known/oauth-protected-resource[/mcp]` — go straight to the MCP
-  listener of skein-api (`skein-api:5104`).
+- **skein-frontend** (this repository) is the SPA and its nginx. In docker
+  compose nginx is the only public entry point. It serves the bundle and
+  proxies `/api/`, `/hub` (SignalR) and `/oauth2/` to skein-web
+  (`skein-web:8080`). The paths of programmatic clients — `/mcp`,
+  `/agent/v1` and `/.well-known/oauth-protected-resource[/mcp]` — go to the
+  MCP listener of skein-api (`skein-api:5104`). In Kubernetes the edge
+  (Ingress or Gateway) usually sends those paths straight to skein-api, and
+  this nginx is only a fallback for them. Either way they no longer pass
+  skein-web, so its `SKEIN_ALLOWED_HOSTS` check does not cover them: the
+  edge decides which public hosts reach them. See the umbrella
+  [INSTALL.md](https://github.com/tryskein/skein/blob/main/INSTALL.md) and
+  [DEPLOYMENT-NOTES.md](https://github.com/tryskein/skein/blob/main/DEPLOYMENT-NOTES.md).
 - [skein-web](https://github.com/tryskein/skein-web) is the .NET BFF: cookie
   sessions and the SignalR hub.
 - [skein-api](https://github.com/tryskein/skein-api) is the Go backend: the
@@ -76,10 +82,12 @@ It listens on port 5102 and expects skein-web at `http://skein-web:8080` and
 the MCP listener of skein-api at port 5104 of `skein-api` on the same network.
 A start-up script finds the skein-api name and writes the nginx upstream for
 it into `/tmp`; nginx then finds a new address of skein-api by name without a
-restart. The container does not start when `skein-api` does not resolve.
+restart. The container does not start when the DNS servers of its
+resolv.conf do not resolve `skein-api`; `/etc/hosts` entries (`extra_hosts`,
+`hostAliases`) are not used.
 Details are in [`docs/env-reference.md`](docs/env-reference.md#backend-addresses).
-`APP_VERSION` is written to `/version.json`. The SPA polls
-that file and offers a reload when a new version is deployed. Published
+`APP_VERSION` is written to `/version.json`. The SPA polls that file and
+offers a reload when a new version is deployed. Published
 images are at `ghcr.io/tryskein/skein-frontend`.
 
 ## Configuration
@@ -105,8 +113,9 @@ npm run test:mutation    # mutation testing (StrykerJS), advisory
 ```
 
 The image tests (`image/`) build the image and run it on the test VMs with
-`progon frontend image`. The end-to-end suite covers the whole product. It lives in `browser/e2e/` and
-runs from the umbrella with `./scripts/e2e-test.sh`. Commands, narrowed runs
+`progon frontend image`. The end-to-end suite covers the whole product. It
+lives in `browser/e2e/` and runs from the umbrella with
+`./scripts/e2e-test.sh`. Commands, narrowed runs
 and prerequisites are in the [`## Testing`](AGENTS.md#testing) section of
 `AGENTS.md`.
 

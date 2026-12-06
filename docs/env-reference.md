@@ -11,9 +11,9 @@ backend at runtime through `GET /api/auth/config`. That is deliberate — a valu
 baked into a bundle at build time would be wrong for every install that reuses
 the image.
 
-What remains is one variable for the Vite dev server, two test seams of the
-image's start-up script, plus a few build-time and container-level knobs that
-belong to other tools. They are all listed below.
+What remains is one variable for the Vite dev server, the variables of the
+test suite, plus a few build-time and container-level knobs that belong to
+other tools. They are all listed below.
 
 No test compares this file with the code, so any new `process.env.*` or
 `import.meta.env.*` read must be added here in the same change.
@@ -60,19 +60,17 @@ No test compares this file with the code, so any new `process.env.*` or
 - **Read at:** test run time only. Neither the dev server, the build nor the
   production bundle reads it.
 
-#### `SKEIN_NGINX_RESOLV_CONF`, `SKEIN_NGINX_CONF_DIR`
+#### `PROGON_NETWORK`
 
-- **Purpose:** the test seam of the image's start-up script
-  `docker-entrypoint.d/40-skein-mcp-upstream.sh` (see "Backend addresses"
-  below). `SKEIN_NGINX_RESOLV_CONF` is the resolv.conf it reads,
-  `SKEIN_NGINX_CONF_DIR` the directory it writes `mcp-upstream.conf` into.
-  `image/start-script.test.ts` sets both to run the script against a fixture.
-- **Required:** no · **Defaults:** `/etc/resolv.conf` and `/tmp/skein-nginx`.
-- **If unset:** the defaults. The image sets neither. `/tmp/skein-nginx` is
-  the path `nginx.conf` includes, so a container that sets
-  `SKEIN_NGINX_CONF_DIR` to anything else does not start (nginx finds no
-  upstream file).
-- **Read at:** container start, by the script only.
+- **Purpose:** the Docker network of the image tests (`image/`, progon kind
+  `image`). progon sets it to the network its test runner shares with the
+  containers the run starts; the tests start the image and their stand-in
+  upstreams on it and reach them by network alias. Read in
+  `image/support/docker.ts#testNetwork`.
+- **Required:** no · **Default:** none.
+- **If unset:** the image tests skip; nothing is built or started.
+- **Read at:** test run time, by the image tests only. `npm test`, the dev
+  server, the build and the production bundle do not read it.
 
 ---
 
@@ -138,20 +136,29 @@ upstream skein_api_mcp {
 }
 ```
 
-- **Re-resolution.** `resolve` makes nginx look the name up again whenever its
-  cached answer expires, at most 10 s (`valid=10s`) after it was received. When
-  the skein-api container is recreated with another address (docker compose),
-  nginx sends to the new address within that time, without a restart.
+- **Re-resolution.** `resolve` makes nginx look the name up again when its
+  cached answer expires; `valid=10s` keeps an answer for 10 s. When the
+  skein-api container is recreated with another address (docker compose),
+  nginx sends to the new address once such a later query has succeeded,
+  without a restart. The 10 s are how long an answer is kept, not a bound
+  on the switch: when a query fails or times out, the switch waits for a
+  later one that succeeds.
 - **The name.** nginx's resolver does not apply the search domains of
   resolv.conf, so the script picks the name nginx can resolve as it is: the
   bare `skein-api` when a name server resolves it (docker compose), otherwise
   the first `skein-api.<search domain>` in the order of the `search` line that
   resolves (Kubernetes, where the Service is
-  `skein-api.<namespace>.svc.<cluster domain>`). It asks with `dig` from the
-  image.
+  `skein-api.<namespace>.svc.<cluster domain>`). It asks the name servers of
+  `/etc/resolv.conf` with `dig` from the image, as nginx's resolver will.
+  `/etc/hosts` is not used by either: a name that exists only there (compose
+  `extra_hosts`, Kubernetes `hostAliases`, `docker run --add-host`) does not
+  count, although other programs in the container resolve it.
 - **Failure.** When no candidate resolves, the script prints
-  `40-skein-mcp-upstream.sh: error: cannot resolve skein-api …`, writes no file
-  and exits non-zero, and the container does not start. skein-api (or its
+  `40-skein-mcp-upstream.sh: error: cannot resolve skein-api …` with the
+  search domains and name servers it asked, writes no file and exits
+  non-zero, and the container does not start. A query that fails (a name
+  server that does not answer) is reported as a warning, and the next name
+  server is asked. Without `dig` the script stops with its own error. skein-api (or its
   Service) must exist before this container starts: in compose, make the
   frontend service depend on skein-api.
 - **Read-only root.** Only `/tmp` is written, so the image runs with
@@ -163,6 +170,15 @@ upstream skein_api_mcp {
   this nginx — the literal `api_port` of the script, in your own build of the
   image (or your own nginx in front). Otherwise nginx connects to 5104 and
   gets a refused connection.
+
+No Host check on these paths. skein-web compares the Host of a request with
+its `SKEIN_ALLOWED_HOSTS` for its own paths only; the paths of programmatic
+clients no longer pass through it, and the MCP listener does not check that
+list. Which public hosts reach the listener is decided by your edge (Ingress,
+Gateway, reverse proxy), through this nginx or straight to skein-api. The
+order of the switch, its window and the rollback are described in the
+umbrella [INSTALL.md](https://github.com/tryskein/skein/blob/main/INSTALL.md)
+and [DEPLOYMENT-NOTES.md](https://github.com/tryskein/skein/blob/main/DEPLOYMENT-NOTES.md).
 
 To point either proxy somewhere else, edit `nginx.conf` or the script and
 rebuild.

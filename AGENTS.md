@@ -1,12 +1,15 @@
 # skein-frontend
 
 The Skein web UI: a React 19 + Vite + TypeScript + Mantine 7 + TanStack Query
-SPA, served by nginx from this repository's image. nginx is the only public
-entry point of Skein: it serves the bundle, proxies `/api/`, `/hub` and
-`/oauth2/` to skein-web (`skein-web:8080`), and the paths of programmatic
-clients — `/mcp`, `/agent/v1` and
+SPA, served by nginx from this repository's image. In docker compose nginx
+is the only public entry point of Skein: it serves the bundle, proxies
+`/api/`, `/hub` and `/oauth2/` to skein-web (`skein-web:8080`), and the paths
+of programmatic clients — `/mcp`, `/agent/v1` and
 `/.well-known/oauth-protected-resource[/mcp]` — to the MCP listener of
-skein-api (`skein-api:5104`).
+skein-api (`skein-api:5104`). In Kubernetes the edge usually sends those
+paths straight to skein-api; this nginx stays a fallback for them. They do
+not pass skein-web, so its `SKEIN_ALLOWED_HOSTS` check does not apply to
+them.
 
 This repository is cloned into `skein/projects/skein-frontend/` of the
 umbrella workspace (`https://github.com/tryskein/skein`). The umbrella
