@@ -81,7 +81,7 @@ not change the nginx port (see `docs/env-reference.md`).
 | unit | enabled | vitest + jsdom + Testing Library: lib, hooks, components, pages | `npm test` | `npx vitest run <file>` or `npx vitest run -t '<name pattern>'` | `src/**/*.test.{ts,tsx}`, setup `src/test/setup.ts` |
 | integration | not used | — | — | — | — |
 | e2e | enabled, manual only | Playwright + Chromium against a live stack of the three images plus Postgres, Redis, NATS and Garage (S3), no mocks. One suite for the whole product | from the top of `skein/`: `./scripts/e2e-test.sh` | `./scripts/e2e-test.sh -- -g '<test title pattern>'` | `browser/e2e/**/*.spec.ts`, seeding `browser/e2e/support/liveApi.ts`, stack `skein/docker-compose.e2e.yml` |
-| smoke (image contract) | not used | — | — | — | — |
+| smoke (image contract) | enabled, manual only | vitest in node: the tests build this image and run it as the Kubernetes manifest does, between recording upstreams; the start-up script of `docker-entrypoint.d/` and the proxied paths | on the test VMs only: `progon frontend image` | `progon frontend image image/start-script.test.ts` | `image/*.test.ts`, config `image/vitest.config.ts`, progon kind `image` |
 | mutation | enabled, advisory | StrykerJS. The output is the list of surviving mutants, not a score | `npm run test:mutation` (fixed `mutate` slice of the config) | changed lines only, see "Project specifics" | `stryker.config.mjs`, reports in `reports/mutation/` |
 | source-reading checks | allowed for one case only: en/ru dictionary parity in src/i18n/i18n.test.tsx; no others are added | — | — | — | — |
 | artifact contract | not used | — | — | — | — |
@@ -93,6 +93,7 @@ The profile is `.progon/frontend.toml`; run from the repository root:
 | Kind | Command | Narrowed run |
 |---|---|---|
 | unit | `progon frontend unit` | `progon frontend unit src/lib/accessLoss.test.ts -t '<name pattern>'` |
+| image | `progon frontend image` | `progon frontend image image/nginx-image.test.ts -t '<name pattern>'` |
 | mutation | `progon frontend mutation <file>` | the arguments are Stryker `--mutate` patterns; `--since <ref>` limits it to changed lines |
 
 The product e2e suite runs from the umbrella repository: `progon skein e2e`
@@ -151,6 +152,10 @@ of `stryker.config.mjs`.
   `E2E_READY_URLS` (timeout `E2E_READY_TIMEOUT_S`, default 180 s).
 - `@playwright/test` is pinned to an exact version in `package.json`.
   Browsers come from the image `mcr.microsoft.com/playwright:v<same version>-noble`.
+- The image tests need `PROGON_NETWORK`, the Docker network the progon runner
+  shares with the containers it starts; without it they skip. They use the
+  network aliases `skein-api` and `skein-web` and the image `node:22-bookworm`
+  for the upstreams.
 
 ### When what runs
 
@@ -159,7 +164,7 @@ of `stryker.config.mjs`.
 | push to `main` / pull request | `ci.yml`: `npm run typecheck`, `node scripts/check-test-groups.mjs ""`, vitest with a zero-tests guard | — | — | — | — |
 | release tag `X.Y.Z` | `release.yml` calls `ci.yml` first, then builds and publishes the image | — | — | — | — |
 | pull request / push to `main` touching `src/lib/themeTokens.ts` or `src/lib/themeMigration.ts` | `theme-mirror.yml` runs the umbrella `scripts/check-theme-mirror.sh` against skein-api `main` | — | — | — | — |
-| manual | `npm test` | — | `./scripts/e2e-test.sh` in the umbrella | — | `npm run test:mutation` |
+| manual | `npm test` | — | `./scripts/e2e-test.sh` in the umbrella | `progon frontend image` | `npm run test:mutation` |
 
 - `ci.yml` also runs on `workflow_call`; `release.yml` uses that, so a tag is
   built only after the same checks pass. Tags `X.Y.Z-rc.N` start nothing.
@@ -168,8 +173,9 @@ of `stryker.config.mjs`.
   `linux/arm64` natively, pushes `ghcr.io/tryskein/skein-frontend:X.Y.Z` and
   `:latest`, then creates the GitHub Release. The publishing jobs use the
   `release` environment.
-- e2e and mutation are not run on GitHub: e2e needs the three images and a
-  live stack, mutation is advisory and run by hand.
+- e2e, the image tests and mutation are not run on GitHub: e2e needs the three
+  images and a live stack, the image tests need the Docker broker of progon,
+  mutation is advisory and run by hand.
 - `theme-mirror.yml` checks out the umbrella `tryskein/skein` and
   `tryskein/skein-api` (`main`) beside this repository. It reports the
   mismatches between the two theme registries as they are; it does not fix them.
@@ -178,6 +184,9 @@ of `stryker.config.mjs`.
 
 - vitest and Stryker do not see `browser/**/*.spec.ts`. `npm run typecheck`
   type-checks them.
+- The unit config and Stryker do not see `image/*.test.ts` either, and
+  `npm run typecheck` does not check them (the project has no Node type
+  definitions); only `progon frontend image` runs them.
 - A bare `npx playwright test -c browser/playwright.config.ts` is rejected:
   `BROWSER_BACKEND` is unset, and only the harness sets it. Reports and traces
   go to `reports/browser/`.
@@ -205,5 +214,5 @@ of `stryker.config.mjs`.
 
 ### Kinds without automatic runs
 
-- e2e and mutation are manual only. unit and the type check run on GitHub
-  Actions, see "When what runs".
+- e2e, the image tests and mutation are manual only. unit and the type check
+  run on GitHub Actions, see "When what runs".

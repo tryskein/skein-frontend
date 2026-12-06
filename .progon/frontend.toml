@@ -13,6 +13,23 @@ memory_mib = 4096
 [kind.unit.options]
 runner = "vitest"
 
+# Image contract: the tests build this repository's image (classic builder
+# through the broker) and run it next to recording upstreams on the request
+# network ($PROGON_NETWORK). Own vitest config, so the unit kind never sees
+# them. Broker room: at most three containers at once (two upstreams and the
+# image), 1 CPU each as the broker reserves them.
+[kind.image]
+broker = true
+broker_cpu = 3
+broker_memory_mib = 4096
+broker_refusal = "fail"
+timeout_seconds = 3600
+[kind.image.options]
+runner = "vitest"
+args = ["--config", "image/vitest.config.ts"]
+[kind.image.selection]
+default = ["image/"]
+
 # Advisory: the output is the list of surviving mutants, not a score.
 [kind.mutation]
 adapter = "stryker-js"

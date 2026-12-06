@@ -13,7 +13,9 @@
 #   2. runtime         — nginxinc/nginx-unprivileged:1.30-alpine with
 #                        diagnostic utilities, dist copied to nginx
 #                        document root, project nginx.conf as the
-#                        default server, security-headers snippet.
+#                        default server, security-headers snippet, and
+#                        the start-up script that writes the upstream of
+#                        the MCP listener of skein-api.
 
 # ============ Stage 1: frontend-build ============
 FROM node:26-alpine AS frontend-build
@@ -55,7 +57,8 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine
 
 # Diagnostic utilities so operators
 # can debug a live pod: HTTP probes, network reach, DNS resolution,
-# TCP port checks.
+# TCP port checks. `dig` (bind-tools) is also what the start-up script
+# below resolves the skein-api name with.
 USER root
 RUN apk add --no-cache \
     curl \
@@ -81,6 +84,15 @@ COPY nginx-token-page-headers.conf /etc/nginx/snippets/token-page-headers.conf
 
 # The license text travels with every copy of the image (BSL 1.1 requires it).
 COPY LICENSE /licenses/LICENSE
+
+# Start-up script: writes /tmp/skein-nginx/mcp-upstream.conf, the upstream of
+# the MCP listener of skein-api that nginx.conf includes, and fails the start
+# when the skein-api name does not resolve. The base image's
+# /docker-entrypoint.sh runs every executable *.sh of /docker-entrypoint.d/
+# before nginx and stops on a non-zero exit. The mode is set here rather than
+# with `COPY --chmod`, which the classic builder does not support.
+COPY docker-entrypoint.d/40-skein-mcp-upstream.sh /docker-entrypoint.d/40-skein-mcp-upstream.sh
+RUN chmod 0755 /docker-entrypoint.d/40-skein-mcp-upstream.sh
 
 USER nginx
 
