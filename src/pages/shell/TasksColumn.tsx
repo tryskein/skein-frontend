@@ -95,6 +95,7 @@ import { useRingingIssueIds, useRingingTaskCount } from '../../lib/useReminders'
 import { SkeinTooltip } from '../../components/SkeinTooltip';
 import { TasksUpdatesButton } from './TasksUpdatesButton';
 import { TreeTooLargeBanner } from './TreeTooLargeBanner';
+import { filtersViewFor } from '../../lib/filtersView';
 import { holdsReadingList, readingListHold, scrollReadingToStart, useReportReadingPosition } from '../../lib/liveListDirty';
 import { useWidthMode } from '../../lib/useWidthMode';
 import { useDeclareProjects } from '../../lib/liveProjectDeclaration';
@@ -1466,7 +1467,9 @@ export function TasksColumn({
         // flat list (a relevance-ranked cross-project tree is
         // meaningless), so reflect 'cards' in the toggle UI and ignore
         // tree selection. On clear, the persisted `ui.view` returns.
-        view={shownView}
+        // sk-966 — an anchored subtree draws a tree whatever the header
+        // holds, so the filters show the tree's link-type lens.
+        view={filtersViewFor(shownView, anchored)}
         sort={searchModes.effectiveSort}
         onSortChange={ui.setSort}
         onSearchSortChange={searchModes.setSearchSort}

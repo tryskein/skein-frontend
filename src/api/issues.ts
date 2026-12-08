@@ -2089,8 +2089,14 @@ export interface FetchIssueTreeArgs {
  *   - 400 `invalid_include_blockers` — includeBlockers is not a valid
  *                                boolean (cannot happen from this helper,
  *                                which only ever sends `true`)
- *   - 422 `tree_too_large`     — walk exceeded the server cap (1000
- *                                nodes); extra carries `{limit: 1000}`.
+ *   - 422 `tree_too_large`     — the answer is over the server cap of
+ *                                1000 rows; extra carries `{limit: 1000}`.
+ *                                With `rootId` (sk-966) the subtree and its
+ *                                link rows have a cap each: the subtree over
+ *                                it gives `{limit}` alone, a subtree that
+ *                                fits with too many link rows gives
+ *                                `{limit, exceeded: 'links'}` — switching
+ *                                link types off clears that one only.
  */
 export async function fetchIssueTree(
   args: FetchIssueTreeArgs,
