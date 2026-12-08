@@ -55,5 +55,10 @@
     "typescript": "^6.0.3",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "typed-rest-client": {
+      "qs": "^6.17.1"
+    }
   }
 }
