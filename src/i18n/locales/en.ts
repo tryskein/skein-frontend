@@ -765,8 +765,12 @@ collapsedChip: '{{total}} · {{collapsed}} collapsed',
     emptyUnreviewed:
       'Nothing unreviewed — you have already read everything you delegated.',
     treeTooLarge: 'Tree too large (>1000 nodes). Narrow the filter set.',
-    treeTooLargeAnchored:
-      "The epic's subtree exceeds 1000 nodes. Narrow the filter set.",
+    // sk-966 — the subtree is walked across parent-child only, so its size
+    // is its number of tasks and the link types cannot narrow it.
+    treeTooLargeAnchored: "The epic's subtree has more than 1000 tasks.",
+    // sk-966 — the subtree fits; its links of the selected types do not.
+    treeTooLargeAnchoredLinks:
+      "The epic's subtree has more than 1000 links of the selected types. Switch some link types off.",
     activeLens: 'Active lens: {{lens}}',
     anchor: {
       back: 'Back to codes',

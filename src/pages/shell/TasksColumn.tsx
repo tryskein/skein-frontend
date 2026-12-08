@@ -94,6 +94,7 @@ import { BudilnikLensBody } from './BudilnikLensBody';
 import { useRingingIssueIds, useRingingTaskCount } from '../../lib/useReminders';
 import { SkeinTooltip } from '../../components/SkeinTooltip';
 import { TasksUpdatesButton } from './TasksUpdatesButton';
+import { TreeTooLargeBanner } from './TreeTooLargeBanner';
 import { holdsReadingList, readingListHold, scrollReadingToStart, useReportReadingPosition } from '../../lib/liveListDirty';
 import { useWidthMode } from '../../lib/useWidthMode';
 import { useDeclareProjects } from '../../lib/liveProjectDeclaration';
@@ -2666,23 +2667,15 @@ function TasksBody({
   }
 
   if (view === 'tree') {
-    // sk-36 — tooLarge banner from the layered query. Shows the
-    // current toggle list so the user knows which lens to peel back.
+    // sk-36 — tooLarge banner from the layered query; its copy follows what
+    // was over the limit (sk-98 anchored, sk-966 links), see the component.
     const renderTooLarge = () =>
       layered.tooLarge ? (
-        <div
-          className="col-error tasks-tree-toolarge"
-          role="alert"
-          aria-live="polite"
-        >
-          {/* sk-98 — anchored-aware copy: the limit was hit on the epic's
-              rooted subtree, not the whole project forest. */}
-          {anchored ? t('treeTooLargeAnchored') : t('treeTooLarge')}
-          {' '}
-          <span style={{ color: 'var(--ink-2)' }}>
-            {t('activeLens', { lens: [...treeDepTypes].sort().join(', ') })}
-          </span>
-        </div>
+        <TreeTooLargeBanner
+          anchored={anchored}
+          exceeded={layered.tooLargeExceeded}
+          lens={treeDepTypes}
+        />
       ) : null;
     // Layered query is loading and we have no rows yet → reuse the
     // standard "Loading tasks…" treatment. Only relevant in the layered

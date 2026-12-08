@@ -36,6 +36,7 @@ const layeredState: UseLayeredTreeResult = {
   isLoading: false,
   error: null,
   tooLarge: false,
+  tooLargeExceeded: null,
   // sk-421.2 T017 — the moment the shown response was requested; there is no response here.
   requestedAt: null,
 };

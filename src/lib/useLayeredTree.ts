@@ -95,6 +95,13 @@ export interface UseLayeredTreeResult {
    */
   tooLarge: boolean;
   /**
+   * sk-966 — which part of the answer was over the limit, from the 422's
+   * `exceeded`: `'links'` when a tree anchored at `rootId` fits but its rows
+   * for the other link types do not; `null` when the walk itself was over
+   * (the server sends no key then) or there is no `tree_too_large`.
+   */
+  tooLargeExceeded: string | null;
+  /**
    * sk-421.2 T017 (US-2 "Freshness on display") — the moment the shown
    * response was REQUESTED; `null` while there is no response.
    *
@@ -216,19 +223,18 @@ export function useLayeredTree(args: UseLayeredTreeArgs): UseLayeredTreeResult {
     ...(refetchOnReconnect === undefined ? {} : { refetchOnReconnect }),
   });
 
-  const tooLarge = (() => {
-    if (!query.error) return false;
-    if (query.error instanceof BusinessError) {
-      return query.error.code === 'tree_too_large';
-    }
-    return false;
-  })();
+  const tooLargeError =
+    query.error instanceof BusinessError && query.error.code === 'tree_too_large'
+      ? query.error
+      : null;
+  const exceeded = tooLargeError?.extra.exceeded;
 
   return {
     tree: query.data?.rows ?? [],
     isLoading: query.isLoading,
     error: query.error,
-    tooLarge,
+    tooLarge: tooLargeError !== null,
+    tooLargeExceeded: typeof exceeded === 'string' ? exceeded : null,
     requestedAt: query.data?.requestedAt ?? null,
   };
 }

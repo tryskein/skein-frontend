@@ -24,6 +24,7 @@ import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { BusinessError } from '../../api/client';
 import type { DepType } from '../../api/dependencies';
 import { fetchIssueTree } from '../../api/issues';
 import { layeredTreeQueryKey, useLayeredTree } from '../useLayeredTree';
@@ -259,5 +260,47 @@ describe('useLayeredTree — the network back re-reads a stale tree by default',
 
     expect(mockedFetch).toHaveBeenCalledTimes(2);
     client.clear();
+  });
+});
+
+describe('useLayeredTree — what a tree_too_large was over (sk-966)', () => {
+  const mockedFetch = vi.mocked(fetchIssueTree);
+
+  afterEach(() => {
+    mockedFetch.mockReset();
+    mockedFetch.mockImplementation(async () => ({ items: [] }));
+  });
+
+  function run(error: unknown) {
+    mockedFetch.mockReset();
+    mockedFetch.mockRejectedValue(error);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    return renderHook(
+      () => useLayeredTree({ project: 'proj-uuid', rootId: 'sk-42', types: ['parent-child', 'blocks'] }),
+      { wrapper },
+    );
+  }
+
+  test.each([
+    ['the links of an anchored subtree', { limit: 1000, exceeded: 'links' }, 'links'],
+    ['the walk itself (no key)', { limit: 1000 }, null],
+    ['a non-string value', { limit: 1000, exceeded: 7 }, null],
+  ])('%s', async (_name, extra, want) => {
+    const { result } = run(
+      new BusinessError(422, 'tree too large', 'tree_too_large', extra as Record<string, unknown>),
+    );
+    await waitFor(() => expect(result.current.tooLarge).toBe(true));
+    expect(result.current.tooLargeExceeded).toBe(want);
+  });
+
+  test('another 422 is not tree_too_large and names nothing', async () => {
+    const { result } = run(
+      new BusinessError(422, 'x', 'some_other_code', { exceeded: 'links' }),
+    );
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(result.current.tooLarge).toBe(false);
+    expect(result.current.tooLargeExceeded).toBeNull();
   });
 });
