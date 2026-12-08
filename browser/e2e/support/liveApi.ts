@@ -33,7 +33,7 @@ import type {
 } from '../../../src/api/spaces';
 import type { CreateInvitationResponse } from '../../../src/api/invitations';
 
-export const ADMIN = { email: 'admin@test.com', password: 'qwerty12' } as const;
+export const ADMIN = { email: 'admin@test.com', password: 'qwerty12qwerty' } as const;
 
 /** Unique run label: time + random tail, `[a-z0-9]`. */
 export function runTag(): string {
