@@ -50,7 +50,7 @@ Russian.
   strength
 - Vitest + Testing Library + jsdom for unit tests, Playwright for e2e,
   StrykerJS for mutation testing
-- nginx (`nginxinc/nginx-unprivileged`) at runtime
+- nginx (official `nginx` Alpine image, run as a non-root user) at runtime
 
 ## Build and run
 
