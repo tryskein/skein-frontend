@@ -2,6 +2,15 @@
 
 All notable changes to **skein-frontend** (React 19 + Vite + TypeScript + Mantine 7 SPA).
 
+## [2.3.1] - 2026-12-08
+
+- The epic subtree of the tree view no longer shows "the subtree exceeds 1,000 nodes" for an epic without children; when a limit is hit, the banner says whether it is the subtree or its links (sk-966).
+- The link type selector is available over an epic subtree, so links of chosen types can be hidden there too (sk-966).
+
+### Upgrade notes
+
+- Upgrade together with skein-api 2.5.0: the new epic subtree banner relies on its answer (sk-966).
+
 ## [2.3.0] - 2026-12-06
 
 - nginx sends `/mcp`, `/agent/v1` and the OAuth protected-resource documents to the MCP listener of skein-api (port 5104) instead of skein-web, and follows a new address of skein-api without a restart (sk-907.3).
