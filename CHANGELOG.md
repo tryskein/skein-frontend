@@ -2,6 +2,11 @@
 
 All notable changes to **skein-frontend** (React 19 + Vite + TypeScript + Mantine 7 SPA).
 
+## [2.3.2] - 2026-12-10
+
+- Security: the image runs on the official nginx 1.30.8 image with current Alpine packages; the user (uid 101), port 5102 and the read-only root file system are unchanged (sk-1171).
+- Dependencies updated within their ranges; Playwright 1.65.2 for the end-to-end suite (sk-1172.2).
+
 ## [2.3.1] - 2026-12-08
 
 - The epic subtree of the tree view no longer shows "the subtree exceeds 1,000 nodes" for an epic without children; when a limit is hit, the banner says whether it is the subtree or its links (sk-966).
