@@ -381,8 +381,12 @@ async function press() {
   await flush();
 }
 
-const marks = () =>
-  requests.filter((r) => r.method === 'POST' && r.url.pathname.endsWith('/review')).length;
+/** The tasks the marks were sent for, in the order they were sent. */
+const markedIds = () =>
+  requests
+    .filter((r) => r.method === 'POST' && r.url.pathname.endsWith('/review'))
+    .map((r) => r.url.pathname.split('/').at(-2));
+const marks = () => markedIds().length;
 
 /** Press the button and let every answer land. */
 async function mark() {
@@ -526,6 +530,7 @@ describe('the mark opens the neighbour', () => {
 
     await mark();
     expect(address()).toBe(`/${Q}`);
+    expect(markedIds()).toEqual([B, A]);
   });
 });
 
