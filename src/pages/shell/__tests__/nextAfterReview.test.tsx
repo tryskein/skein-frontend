@@ -17,7 +17,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationTyp
 import { useEffect } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { CommentDTO, IssueDetail, IssueSummary, IssueTreeNode } from '../../../api/issues';
+import type { CommentDTO, EpicRollup, IssueDetail, IssueSummary, IssueTreeNode } from '../../../api/issues';
 import { AuthProvider } from '../../../auth/AuthContext';
 import { KANBAN_CLOSED_WINDOW_DAYS } from '../../../lib/kanbanBoard';
 import { invalidateForSignal } from '../../../lib/livePersonalSignal';
@@ -470,8 +470,8 @@ afterEach(() => {
 });
 
 /** A, B, C under the lens; a mark takes B out. */
-function threeRows() {
-  const abc = rows(A, B, C);
+function threeRows(b: Partial<IssueSummary> = {}) {
+  const abc = rows(A, row(B, b), C);
   know(abc);
   world.delegated = abc;
   afterMark = [{ delegated: without(abc, B) }];
@@ -1205,6 +1205,13 @@ describe('the focus after the step', () => {
   });
 });
 
+/** A comment the signed-in user can edit and delete. */
+const ownComment = (): CommentDTO => ({
+  id: 'c-9', issueId: B, author: USER.username, authorUserId: USER.id, authorType: 'human',
+  authorKind: 'human', body: 'first', createdAt: '2026-10-02T10:00:00Z',
+  updatedAt: '2026-10-02T10:00:00Z', version: 1, mentions: [],
+});
+
 /** Presses the button and stops where the list is being read again. */
 async function pressAndHoldList() {
   listGate.hold();
@@ -1375,18 +1382,14 @@ describe('the card holds text the server does not have', () => {
   });
 
   test('an edited comment deleted by someone else: the step is taken', async () => {
-    const at = '2026-10-02T10:00:00Z';
-    comments = [{
-      id: 'c-9', issueId: B, author: USER.username, authorUserId: USER.id, authorType: 'human',
-      authorKind: 'human', body: 'first', createdAt: at, updatedAt: at, version: 1, mentions: [],
-    }];
+    comments = [ownComment()];
     threeRows();
     await open(`/issues/${B}${Q}`, B, [A, B, C]);
     const block = document.querySelector<HTMLElement>('.comment-block')!;
     fireEvent.click(within(block).getByRole('button', { name: 'Edit' }));
     type(screen.getByLabelText('Edit comment'), 'second');
 
-    comments = [{ ...comments[0], body: '', deletedAt: at, version: 2 }];
+    comments = [{ ...ownComment(), body: '', deletedAt: '2026-10-02T11:00:00Z', version: 2 }];
     await reread(issueCommentsKey(B));
     expect(screen.getByText('comment deleted')).toBeTruthy();
     expect(screen.queryByLabelText('Edit comment')).toBeNull();
@@ -1476,6 +1479,81 @@ describe('a dialog or a menu of the card is open', () => {
     const dialog = await openMove();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await flush();
+    listGate.release();
+    await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
+    expect(await cardShows(C)).toBeTruthy();
+  });
+});
+
+describe('what of the card holds it open', () => {
+  const DATE = '2027-01-15T10:30';
+  const fill = (label: string, value: string) => {
+    const field = screen.getByLabelText<HTMLInputElement | HTMLTextAreaElement>(label);
+    fireEvent.change(field, { target: { value } });
+    expect(field.value).toBe(value);
+  };
+  const inComment = (name: string) =>
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>('.comment-block')!).getByRole('button', { name }),
+    );
+  const snooze = () =>
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>('.reminder-row')!).getByRole('button', { name: /^Snooze/ }),
+    );
+  const addReminder = () => fireEvent.click(screen.getByRole('button', { name: /add reminder/i }));
+
+  const withComment = () => { threeRows(); comments = [ownComment()]; };
+  const withReminder = () => { threeRows(); world.reminders = [B]; };
+  const withEpic = () => {
+    const epic: EpicRollup = {
+      totalChildren: 0, openChildren: 0, inProgressChildren: 0, closedChildren: 0,
+      blockedChildren: 0, standingChildren: 0, eligibleForClose: false,
+    };
+    threeRows({ type: 'epic', ...{ epic } });
+  };
+
+  test.each<[string, () => void, () => void | Promise<unknown>]>([
+    ['a changed comment', withComment, () => { inComment('Edit'); fill('Edit comment', 'second'); }],
+    ['the question before a comment is deleted', withComment, () => {
+      inComment('Delete');
+      return screen.findByRole('dialog', { name: 'Delete comment?' });
+    }],
+    ['the dialog of the close outcome', () => { threeRows(); }, () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: `Change the close outcome of ${B} — currently done` }),
+      );
+      return screen.findByRole('dialog', { name: `Change the close outcome of ${B}` });
+    }],
+    ['the form of a new child task', withEpic, () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add child' }));
+      return screen.findByRole('dialog', { name: 'Add child' });
+    }],
+    ['a snooze with a reason only', withReminder, () => { snooze(); fill('Snooze reason', 'later'); }],
+    ['a snooze with a date only', withReminder, () => { snooze(); fill('Snooze until a date', DATE); }],
+    ['a new reminder with a date only', () => { threeRows(); }, () => {
+      addReminder();
+      fill('When it rings', DATE);
+    }],
+  ])('%s: the card stays', async (_name, prepare, hold) => {
+    prepare();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    await hold();
+    await landList([A, C]);
+    await stays(entries);
+  });
+
+  test.each<[string, () => void, () => void, string]>([
+    ['an empty form of a new reminder', () => { threeRows(); }, addReminder, 'Reminder note'],
+    ['an empty snooze', withReminder, snooze, 'Snooze reason'],
+    ['a comment opened for editing and not changed', withComment, () => inComment('Edit'), 'Edit comment'],
+  ])('%s: the step is taken', async (_name, prepare, show, field) => {
+    prepare();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    await pressAndHoldList();
+    show();
+    expect(screen.getByLabelText(field)).toBeTruthy();
     listGate.release();
     await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
     expect(await cardShows(C)).toBeTruthy();
