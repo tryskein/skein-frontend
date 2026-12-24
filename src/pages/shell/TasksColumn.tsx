@@ -1142,12 +1142,13 @@ export function TasksColumn({
     shownView === 'tree' ? [...treeDepTypes].sort() : null,
     shownView === 'kanban' ? [ui.kanbanAxis, [...focusOnPlace.focus].sort()] : null,
   ]);
+  const { hasNextPage } = tasks;
   const visibleSource = useMemo<VisibleListSource | null>(
     () =>
       budilnikMode || anchored || blob.active
         ? null
-        : { context: visibleContext, listHash, reads },
-    [budilnikMode, anchored, blob.active, visibleContext, listHash, reads],
+        : { context: visibleContext, listHash, reads, hasMore: hasNextPage },
+    [budilnikMode, anchored, blob.active, visibleContext, listHash, reads, hasNextPage],
   );
   const loadedOrder = useMemo(() => tasks.data?.map((it) => it.id) ?? null, [tasks.data]);
   usePublishVisibleList(collapsed ? visibleSource : null, loadedOrder);

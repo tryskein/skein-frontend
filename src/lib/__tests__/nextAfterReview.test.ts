@@ -5,7 +5,11 @@
  * visible order, never the next id.
  */
 import { describe, expect, test } from 'vitest';
-import { nextAfterReview } from '../nextAfterReview';
+import { nextAfterReview as decide } from '../nextAfterReview';
+
+/** The whole list was loaded, unless the case says otherwise. */
+const nextAfterReview = (before: string[], after: string[], id: string, hadMore = false) =>
+  decide(before, after, id, hadMore);
 
 const open = (id: string) => ({ kind: 'open', id });
 const KEEP = { kind: 'keep' };
@@ -42,16 +46,20 @@ describe('neighbours left together with it', () => {
 });
 
 describe('the last loaded row was marked', () => {
-  test('a new row took its place: open the new row', () => {
-    expect(nextAfterReview(['t-9', 't-2'], ['t-9', 't-3'], 't-2')).toEqual(open('t-3'));
+  test('a new row took its place and there were more pages: open the new row', () => {
+    expect(nextAfterReview(['t-9', 't-2'], ['t-9', 't-3'], 't-2', true)).toEqual(open('t-3'));
+  });
+
+  test('a new row took its place but the list was whole: the row above', () => {
+    expect(nextAfterReview(['t-9', 't-2'], ['t-9', 't-3'], 't-2', false)).toEqual(open('t-9'));
   });
 
   test('a new row appeared elsewhere: the row above', () => {
-    expect(nextAfterReview(['t-9', 't-4', 't-2'], ['t-3', 't-9', 't-4'], 't-2')).toEqual(open('t-4'));
+    expect(nextAfterReview(['t-9', 't-4', 't-2'], ['t-3', 't-9', 't-4'], 't-2', true)).toEqual(open('t-4'));
   });
 
-  test('only new rows are left: the first of them', () => {
-    expect(nextAfterReview(['t-9', 't-2'], ['t-8', 't-3'], 't-2')).toEqual(open('t-8'));
+  test.each([true, false])('only new rows are left, more pages %s: the first of them', (hadMore) => {
+    expect(nextAfterReview(['t-9', 't-2'], ['t-8', 't-3'], 't-2', hadMore)).toEqual(open('t-8'));
   });
 });
 

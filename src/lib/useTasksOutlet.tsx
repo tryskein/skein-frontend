@@ -127,6 +127,8 @@ export interface VisibleListSource {
   readonly listHash: string;
   /** How many answers that list has taken in; see {@link useListReads}. */
   readonly reads: number;
+  /** The server has rows after the loaded ones (`useTasks#hasNextPage`). */
+  readonly hasMore: boolean;
 }
 
 export interface VisibleList extends VisibleListSource {
@@ -283,11 +285,12 @@ export function usePublishVisibleList(
   const context = source?.context ?? '';
   const listHash = source?.listHash ?? '';
   const reads = source?.reads ?? 0;
+  const hasMore = source?.hasMore ?? false;
   useEffect(() => {
     if (publish === null || !shown) return;
-    publish({ context, listHash, reads, order });
+    publish({ context, listHash, reads, hasMore, order });
     return () => publish(null);
-  }, [publish, shown, context, listHash, reads, order]);
+  }, [publish, shown, context, listHash, reads, hasMore, order]);
 }
 
 /**

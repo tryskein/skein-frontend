@@ -3,8 +3,8 @@
  * out of the visible list.
  *
  * Pure: two orders in, one verdict out. `before` is the visible order at the
- * moment of the press, `after` the visible order once the list was read
- * again. What "visible order" is per view is decided where the rows are
+ * moment of the press, `hadMore` whether the server had further pages then,
+ * `after` the visible order once the list was read again. What "visible order" is per view is decided where the rows are
  * drawn (`useTasksOutlet.tsx#VisibleList`); when to ask is decided by
  * `useNextAfterReview.ts`.
  */
@@ -23,6 +23,7 @@ export function nextAfterReview(
   before: readonly string[],
   after: readonly string[],
   id: string,
+  hadMore: boolean,
 ): NextAfterReview {
   const index = before.indexOf(id);
   // A card that was not a row of the list has no neighbours in it, and one
@@ -39,8 +40,9 @@ export function nextAfterReview(
   if (above === undefined) return { kind: 'open', id: after[0] };
 
   // The last loaded row went away, and the list read again may have moved
-  // the next page's first row into its place.
-  if (index === before.length - 1) {
+  // the next page's first row into its place. Without a next page a new row
+  // there is a coincidence, not the continuation of the list.
+  if (hadMore && index === before.length - 1) {
     const follower = after[after.indexOf(above) + 1];
     if (follower !== undefined && !before.includes(follower)) {
       return { kind: 'open', id: follower };

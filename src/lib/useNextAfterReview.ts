@@ -32,6 +32,8 @@ interface Intent {
   /** `VisibleList.context` at the press; it includes the list itself. */
   readonly context: string;
   readonly before: readonly string[];
+  /** `VisibleList.hasMore` at the press, of the same list as `before`. */
+  readonly hadMore: boolean;
   /** The mark went through. */
   marked: boolean;
   /** A full read of the list is running, the last one started. */
@@ -91,7 +93,7 @@ export function useNextAfterReview({
     if (visible.reads < intent.landedAt) return;
     drop();
     if (visible.order === null) return;
-    const next = nextAfterReview(intent.before, visible.order, intent.markedId);
+    const next = nextAfterReview(intent.before, visible.order, intent.markedId, intent.hadMore);
     if (next.kind === 'open') openIssue(next.id);
     else if (next.kind === 'close') closeIssue();
   });
@@ -107,6 +109,7 @@ export function useNextAfterReview({
       place,
       context: visible.context,
       before: visible.order,
+      hadMore: visible.hasMore,
       marked: false,
       reading: false,
       landedAt: null,

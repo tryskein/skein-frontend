@@ -781,6 +781,17 @@ describe('when the step is taken', () => {
     await mark();
     expect(address()).toBe(`/issues/${N}${Q}`);
   });
+
+  test('the last row of a list loaded whole: the row above, not a new row in its place', async () => {
+    const [a, b, n] = rows(A, B, N);
+    know([a, b, n]);
+    world.delegated = [a, b];
+    afterMark = [{ delegated: [a, n] }];
+    await open(`/issues/${B}${Q}`, B, [A, B]);
+    await mark();
+    expect(shown()).toEqual([A, N]);
+    expect(address()).toBe(`/issues/${A}${Q}`);
+  });
 });
 
 describe('the selection does not change', () => {
