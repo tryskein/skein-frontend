@@ -57,6 +57,7 @@ import {
   type ProjectFocus,
 } from '../../lib/kanbanProjectFocus';
 import { useKanbanMove } from '../../lib/useKanbanMove';
+import { usePublishVisibleList, type VisibleListSource } from '../../lib/useTasksOutlet';
 import {
   useKanbanFoldMemory,
   type KanbanFoldMemory,
@@ -230,6 +231,11 @@ export interface KanbanBoardProps {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
+  /**
+   * sk-1272 — the list the cards come from, for publishing their order on
+   * screen (`useTasksOutlet.tsx#VisibleList`). Omitted → not published.
+   */
+  visibleSource?: VisibleListSource | null;
 }
 
 interface LabelMaps {
@@ -305,6 +311,7 @@ export function KanbanBoard({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  visibleSource = null,
 }: KanbanBoardProps) {
   const { t } = useTranslation('tasks');
   const move = useKanbanMove();
@@ -379,6 +386,14 @@ export function KanbanBoard({
       }),
     [axis, focused.items, statusFilter, componentNames, maps, t, focusState, projectFocus],
   );
+
+  // sk-1272 — the cards as drawn: column by column, a card repeated on a
+  // multi-value axis counted where it comes first.
+  const visibleOrder = useMemo(
+    () => [...new Set(columns.flatMap((col) => col.items.map((item) => item.id)))],
+    [columns],
+  );
+  usePublishVisibleList(visibleSource, visibleOrder);
 
   /**
    * dnd id → what that draggable actually is.

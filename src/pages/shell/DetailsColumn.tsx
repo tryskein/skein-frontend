@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { IssueDetail } from '../../api/issues';
 import { issueDetailKey } from '../../lib/useIssueDetail';
 import { useLayoutState } from '../../lib/useLayoutState';
+import { useNextAfterReview } from '../../lib/useNextAfterReview';
 import { useDialogFocusTrap } from '../../lib/useDialogFocusTrap';
 import { nextTaskId, taskPosition, useTasksOutlet } from '../../lib/useTasksOutlet';
 import { IssueDetailPanel } from './details/IssueDetailPanel';
@@ -217,6 +218,8 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
   const { t } = useTranslation('details');
   const {
     selectedProject,
+    selectedSpace,
+    selectedComponent,
     clearSelectedIssue,
     setSelectedIssue,
     selectedAttachment,
@@ -226,6 +229,15 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
   const outlet = useTasksOutlet();
   const position = taskPosition(outlet, issueId);
   const nextIssue = nextTaskId(outlet, issueId);
+  // sk-1272 — the row the mark takes out of the list hands the card over to
+  // its neighbour. Here and not in the panel: the list, the place and the
+  // selection are the column's, and the panel is mounted without them too.
+  const followReviewMark = useNextAfterReview({
+    issueId,
+    place: JSON.stringify([selectedProject, selectedSpace, selectedComponent]),
+    openIssue: (id) => setSelectedIssue(id, selectedProject ?? ''),
+    closeIssue: clearSelectedIssue,
+  });
   const asModal = modal && !sheet && issueId !== null;
   const issueTitle = useCachedIssueTitle(asModal ? issueId : null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -474,7 +486,7 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
     return frame(
       <div className="col-details has-file-split">
         <div className="col-details-card-pane">
-          <IssueDetailPanel issueId={issueId} projectHandle={selectedProject} />
+          <IssueDetailPanel issueId={issueId} projectHandle={selectedProject} onReviewMark={followReviewMark} />
         </div>
         <div className="col-details-viewer-pane">
           <FileViewerErrorBoundary onClose={closeAttachment}>
@@ -495,7 +507,7 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
 
   return frame(
     <div className="col-details">
-      <IssueDetailPanel issueId={issueId} projectHandle={selectedProject} />
+      <IssueDetailPanel issueId={issueId} projectHandle={selectedProject} onReviewMark={followReviewMark} />
     </div>,
   );
 }

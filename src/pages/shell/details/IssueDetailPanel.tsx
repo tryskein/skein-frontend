@@ -31,6 +31,7 @@ import { WatchersSection } from './sections/WatchersSection';
 import { extractMessage } from '../../../lib/extractApiMessage';
 import { useFileDragWatch } from '../../../lib/useFileDragWatch';
 import { useDeclareProjects } from '../../../lib/liveProjectDeclaration';
+import type { ReviewMarkOutcome } from '../../../lib/useNextAfterReview';
 
 export interface IssueDetailPanelProps {
   /** Hierarchical issue id from URL. */
@@ -41,6 +42,12 @@ export interface IssueDetailPanelProps {
    * to the issue's echoed projectId once the detail lands.
    */
   projectHandle: string | null;
+  /**
+   * sk-1272 — called right before «Mark as reviewed» is sent; what it
+   * returns is called with the outcome. The host follows the mark to the
+   * next task of its list. Omitted where the card stands alone.
+   */
+  onReviewMark?: () => ReviewMarkOutcome | undefined;
 }
 
 /**
@@ -57,7 +64,7 @@ export interface IssueDetailPanelProps {
  *     DetailsColumn does that.
  *   - Wire keyboard shortcuts — out of F5 scope per ui-frontend-plan.
  */
-export function IssueDetailPanel({ issueId, projectHandle }: IssueDetailPanelProps) {
+export function IssueDetailPanel({ issueId, projectHandle, onReviewMark }: IssueDetailPanelProps) {
   const { t } = useTranslation('details');
   const qc = useQueryClient();
   const toast = useToaster();
@@ -211,6 +218,12 @@ export function IssueDetailPanel({ issueId, projectHandle }: IssueDetailPanelPro
    */
   const isAuthor = user !== null && user !== undefined && issue.createdBy === user.id;
   const commentsCount = detail.comments?.length ?? issue.commentsCount;
+  const markReviewed = async () => {
+    const report = onReviewMark?.();
+    // A refusal resolves to `null`; its reason is already in the toast.
+    const marked = await detail.markResultReviewed();
+    report?.(Boolean(marked));
+  };
 
   return (
     <div className="issue-detail-panel">
@@ -306,7 +319,7 @@ export function IssueDetailPanel({ issueId, projectHandle }: IssueDetailPanelPro
         <ClosedReasonSection
           issue={issue}
           isAuthor={isAuthor}
-          onMarkReviewed={() => void detail.markResultReviewed()}
+          onMarkReviewed={() => void markReviewed()}
           marking={detail.reviewPending}
         />
         <ReviewFlagSection

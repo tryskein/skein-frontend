@@ -28,8 +28,11 @@ import { useAuth } from '../../auth/AuthContext';
 import { useTasks } from '../../lib/useTasks';
 import { useTaskSearchModes } from '../../lib/useTaskSearchModes';
 import {
+  useListReads,
   usePublishTasksOutlet,
+  usePublishVisibleList,
   usePublishWorkspaceFill,
+  type VisibleListSource,
   type WorkspaceFill,
 } from '../../lib/useTasksOutlet';
 import { useTasksUiState, type TreeRootAnchor } from '../../lib/useTasksUiState';
@@ -1126,6 +1129,29 @@ export function TasksColumn({
     tasks.data,
   );
 
+  // sk-1272 — the list as an order of rows. The body that draws the rows
+  // publishes them (`TasksBody`, the board); this names the list for it. A
+  // rooted subtree, pasted codes and the Reminders lens are not this list
+  // and publish nothing. A folded column draws no rows, so its order is the
+  // loaded list itself.
+  const { listHash, reads } = useListReads(tasks.cacheKey);
+  const visibleContext = JSON.stringify([
+    listHash,
+    shownView,
+    narrowedBy,
+    shownView === 'tree' ? [...treeDepTypes].sort() : null,
+    shownView === 'kanban' ? [ui.kanbanAxis, [...focusOnPlace.focus].sort()] : null,
+  ]);
+  const visibleSource = useMemo<VisibleListSource | null>(
+    () =>
+      budilnikMode || anchored || blob.active
+        ? null
+        : { context: visibleContext, listHash, reads },
+    [budilnikMode, anchored, blob.active, visibleContext, listHash, reads],
+  );
+  const loadedOrder = useMemo(() => tasks.data?.map((it) => it.id) ?? null, [tasks.data]);
+  usePublishVisibleList(collapsed ? visibleSource : null, loadedOrder);
+
   // Whole-column fold. Placed BEFORE the Reminders branch so the lens
   // folds like any other state of the column (turning the lens ON
   // unfolds the column — `useLayoutState.tsx#setBudilnikMode`, sk-551.9 —
@@ -1682,6 +1708,7 @@ export function TasksColumn({
           isFetchingNextPage={tasks.isFetchingNextPage}
           fetchNextPage={tasks.fetchNextPage}
           dataScope={tasks.cacheKey}
+          visibleSource={visibleSource}
         />
       )}
     </div>
@@ -1930,6 +1957,12 @@ interface TasksBodyProps {
    * the new rows come from the cache at once, without a loading state.
    */
   dataScope: readonly unknown[];
+  /**
+   * sk-1272 — the list these rows are, for publishing their order on screen
+   * (`useTasksOutlet.tsx#VisibleList`). The anchored site omits it: a rooted
+   * subtree is not the column's list.
+   */
+  visibleSource?: VisibleListSource | null;
 }
 
 function TasksBody({
@@ -1969,6 +2002,7 @@ function TasksBody({
   isFetchingNextPage,
   fetchNextPage,
   dataScope,
+  visibleSource = null,
 }: TasksBodyProps) {
   const { t } = useTranslation('tasks');
   // sk-551.32 — the board's fold memory lives HERE, above the loading
@@ -2495,6 +2529,27 @@ function TasksBody({
     onCollapsedCountChange?.(collapsedCount);
   }, [collapsedCount, onCollapsedCountChange]);
 
+  // sk-1272 — the rows as drawn below, under the same guards in the same
+  // order. A context row holds a branch up and is not a row of the list; a
+  // reference row repeats another row or stands for a hidden task.
+  const layeredMissing =
+    view === 'tree'
+    && !flatTreePath
+    && flatRows.length === 0
+    && (layered.isLoading || Boolean(layered.error));
+  const noList = isLoading || Boolean(error) || items === undefined || layeredMissing;
+  const visibleOrder = useMemo<readonly string[] | null>(() => {
+    if (noList || items === undefined) return null;
+    if (items.length === 0 || view !== 'tree') return items.map((it) => it.id);
+    return visibleRows
+      .filter((r) => !r.isContext && !r.isReference)
+      .map((r) => r.item.id);
+  }, [noList, items, view, visibleRows]);
+  // The board draws its own order out of `items` and publishes it itself;
+  // it is not mounted over an empty or unread list.
+  const boardShown = view === 'kanban' && !noList && items.length > 0;
+  usePublishVisibleList(boardShown ? null : visibleSource, visibleOrder);
+
   /**
    * sk-285.2.10 — imperative handle on the virtualized row list. The only
    * way to reach a row that is off screen: under virtualization it has no
@@ -2665,6 +2720,7 @@ function TasksBody({
         isFetchingNextPage={isFetchingNextPage}
         // sk-763 — «Load more» is the reader's own request for the next page.
         fetchNextPage={() => fetchNextPage({ explicit: true })}
+        visibleSource={visibleSource}
       />
     );
   }

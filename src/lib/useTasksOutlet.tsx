@@ -56,8 +56,10 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { hashKey, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
 /** What the Tasks column is showing right now, as its consumers need it. */
 export interface TasksOutlet {
@@ -106,6 +108,40 @@ export type WorkspaceFill = 'board' | 'tree' | null;
 const FillValueContext = createContext<WorkspaceFill>(null);
 const FillPublishContext = createContext<((next: WorkspaceFill) => void) | null>(null);
 
+/**
+ * sk-1272 — the list on screen as an ORDER of rows, for the step to the
+ * next task after «Mark as reviewed» (`useNextAfterReview.ts`).
+ *
+ * Not `TasksOutlet.ids`: those are the loaded rows in the order of the
+ * query, and the counter and the «next» button of the mobile sheet index
+ * into them. The tree and the board draw the same rows in another order and
+ * leave some out, and only the body that draws them knows which.
+ */
+export interface VisibleListSource {
+  /**
+   * Signature of what makes this list THIS list: the query, the view and
+   * the narrowing on screen. A change of it is the user's own move.
+   */
+  readonly context: string;
+  /** Hash of the cache key of the `useTasks` list behind the rows. */
+  readonly listHash: string;
+  /** How many answers that list has taken in; see {@link useListReads}. */
+  readonly reads: number;
+}
+
+export interface VisibleList extends VisibleListSource {
+  /**
+   * Ids of the rows top to bottom, each once; empty for an empty list and
+   * `null` while there is no list to speak of (loading, a failed read).
+   */
+  readonly order: readonly string[] | null;
+}
+
+const VisibleListContext = createContext<VisibleList | null>(null);
+const VisibleListPublishContext = createContext<
+  ((next: VisibleList | null) => void) | null
+>(null);
+
 export function TasksOutletProvider({ children }: { children: ReactNode }) {
   const [outlet, setOutlet] = useState<TasksOutlet>(EMPTY_OUTLET);
   // Stable for the life of the provider: `setState` from `useState` is,
@@ -124,11 +160,18 @@ export function TasksOutletProvider({ children }: { children: ReactNode }) {
     );
   }, []);
   const [fill, setFill] = useState<WorkspaceFill>(null);
+  const [visible, setVisible] = useState<VisibleList | null>(null);
   return (
     <PublishContext.Provider value={publish}>
       <ValueContext.Provider value={outlet}>
         <FillPublishContext.Provider value={setFill}>
-          <FillValueContext.Provider value={fill}>{children}</FillValueContext.Provider>
+          <FillValueContext.Provider value={fill}>
+            <VisibleListPublishContext.Provider value={setVisible}>
+              <VisibleListContext.Provider value={visible}>
+                {children}
+              </VisibleListContext.Provider>
+            </VisibleListPublishContext.Provider>
+          </FillValueContext.Provider>
         </FillPublishContext.Provider>
       </ValueContext.Provider>
     </PublishContext.Provider>
@@ -214,6 +257,64 @@ export function nextTaskId(outlet: TasksOutlet, issueId: string | null): string 
   const index = outlet.ids.indexOf(issueId);
   if (index < 0) return null;
   return outlet.ids[index + 1] ?? null;
+}
+
+/** sk-1272 — the list on screen, or `null` when the column shows none. */
+export function useVisibleList(): VisibleList | null {
+  return useContext(VisibleListContext);
+}
+
+/**
+ * sk-1272 — publish the {@link VisibleList}. Called by whichever component
+ * draws the rows (the cards and the tree, the board, the folded column);
+ * the others pass `source: null` and publish nothing.
+ *
+ * One effect for the order and its source, so a reader never sees the count
+ * of a new answer beside the rows of the previous one. The cleanup takes
+ * the list back; when another component takes over in the same commit, React
+ * runs every cleanup before any new effect and the reader sees one change.
+ */
+export function usePublishVisibleList(
+  source: VisibleListSource | null,
+  order: readonly string[] | null,
+): void {
+  const publish = useContext(VisibleListPublishContext);
+  const shown = source !== null;
+  const context = source?.context ?? '';
+  const listHash = source?.listHash ?? '';
+  const reads = source?.reads ?? 0;
+  useEffect(() => {
+    if (publish === null || !shown) return;
+    publish({ context, listHash, reads, order });
+    return () => publish(null);
+  }, [publish, shown, context, listHash, reads, order]);
+}
+
+/**
+ * sk-1272 — the hash of a list's cache key and the number of answers the
+ * list has taken in.
+ *
+ * The number is what tells "read again, nothing changed" from "not read
+ * yet": TanStack Query keeps the data reference when the new answer equals
+ * the old one, and a component that reads only the data is then not even
+ * rendered. It is read from the same cache entry `useTasks` renders from,
+ * so within one render the number and the rows belong together.
+ */
+export function useListReads(key: QueryKey): { listHash: string; reads: number } {
+  const qc = useQueryClient();
+  const listHash = hashKey(key);
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      qc.getQueryCache().subscribe((e) => {
+        if (e.query.queryHash === listHash) onChange();
+      }),
+    [qc, listHash],
+  );
+  const reads = useSyncExternalStore(
+    subscribe,
+    () => qc.getQueryCache().get(listHash)?.state.dataUpdateCount ?? 0,
+  );
+  return { listHash, reads };
 }
 
 /** sk-551.4 — the body the Tasks column fills the row with, or `null`. */
