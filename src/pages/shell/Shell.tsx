@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -323,6 +324,45 @@ function restoreFocusAfterPane(lastFocused: Element | null, closedIssue: string)
   );
   const target = card ?? document.querySelector<HTMLElement>('.col-tasks-header');
   target?.focus();
+}
+
+/**
+ * sk-1272 — keep focus on the page when a review mark empties the list and
+ * closes the card.
+ *
+ * {@link useRestoreFocusAfterPane} does not cover it: the pressed button is
+ * gone before the pane is, and in Cards and on a phone the pane does not go
+ * away at all. The row of the marked task has left the list, so focus goes
+ * to the Tasks column: its header, the button of the folded column, or on a
+ * phone the zone tab — the first that takes it, since the layout decides
+ * which of them is drawn. Focus the user has put elsewhere stays; inside the
+ * closed card's frame it has nothing left to stand on and counts as lost.
+ *
+ * Returns the function to call right before that close.
+ */
+function useFocusTasksAfterReview(selectedIssue: string | null): () => void {
+  const closingRef = useRef(false);
+  useLayoutEffect(() => {
+    const closing = closingRef.current;
+    closingRef.current = false;
+    if (!closing || selectedIssue !== null) return;
+    const active = document.activeElement;
+    if (
+      active !== null &&
+      active !== document.body &&
+      active.closest('.details-frame, .details-modal, .details-sheet') === null
+    ) {
+      return;
+    }
+    for (const selector of ['.col-tasks-header', '.col-tasks-collapsed', '.zone-tab-active']) {
+      const target = document.querySelector<HTMLElement>(selector);
+      target?.focus();
+      if (target !== null && document.activeElement === target) return;
+    }
+  }, [selectedIssue]);
+  return useCallback(() => {
+    closingRef.current = true;
+  }, []);
 }
 
 /**
@@ -693,10 +733,14 @@ function ShellInner() {
   // (`selectedIssue` stays set), so focus stays in the window. With the
   // Tasks column folded the frame stays mounted as the empty pane; there
   // is no card and no column header to return to then anyway.
-  useRestoreFocusAfterPane(detailsHidden, layout.selectedIssue);
+  //
+  // The inert hook comes first: both focus hooks run in the commit that
+  // closes the window, and an element still inert refuses the focus.
   const issueModalOpen = issueModal && layout.selectedIssue !== null;
   const mainRef = useRef<HTMLElement>(null);
   useInertBehindIssueModal(mainRef, issueModalOpen);
+  useRestoreFocusAfterPane(detailsHidden, layout.selectedIssue);
+  const focusTasksAfterReview = useFocusTasksAfterReview(layout.selectedIssue);
 
 
   // ── The overlay, and the producer sk-405 took away ─────────────────
@@ -1131,6 +1175,7 @@ function ShellInner() {
             issueId={layout.selectedIssue}
             sheet={detailsAsSheet}
             modal={issueModal}
+            onReviewClose={focusTasksAfterReview}
           />
         )}
       </main>

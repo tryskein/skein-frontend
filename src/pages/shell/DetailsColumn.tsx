@@ -7,6 +7,7 @@ import {
   useRef,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { useTranslation, withTranslation, type WithTranslation } from 'react-i18next';
 import { IconArrowLeft, IconChevronDown, IconX } from '@tabler/icons-react';
@@ -132,6 +133,12 @@ interface Props {
    * empty «select a task» window would be a dead end.
    */
   modal?: boolean;
+  /**
+   * sk-1272 — called right before a review mark closes the card because the
+   * list is empty. The pane may unmount with the card, so what gets the
+   * focus then is the shell's to decide (`Shell.tsx#useFocusTasksAfterReview`).
+   */
+  onReviewClose?: () => void;
 }
 
 /**
@@ -155,6 +162,42 @@ function useCachedIssueTitle(issueId: string | null): string | null {
       ? null
       : (qc.getQueryData<IssueDetail>(issueDetailKey(issueId))?.title ?? null),
   );
+}
+
+/**
+ * sk-1272 — keep the focus on the card when a review mark opens the next one.
+ *
+ * The pressed button leaves the page with the mark, the browser drops the
+ * focus to `<body>`, and the next Tab starts from the top of the page. So
+ * after THAT step — never after a click on a row — a lost focus goes to the
+ * new card: the window or the sheet itself where there is one, the pane
+ * otherwise. Those stay mounted while the card is still loading, which no
+ * control of the card does. Focus that is on a live element was put there by
+ * the user and stays.
+ *
+ * Returns the function to call with the id right before it is opened.
+ */
+function useFocusCardAfterReview(
+  frameRef: RefObject<HTMLDivElement | null>,
+  issueId: string | null,
+): (id: string) => void {
+  const steppedToRef = useRef<string | null>(null);
+  useEffect(() => {
+    const steppedTo = steppedToRef.current;
+    steppedToRef.current = null;
+    if (steppedTo === null || steppedTo !== issueId) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const frame = frameRef.current;
+    const target =
+      frame?.getAttribute('role') === 'dialog'
+        ? frame
+        : frame?.querySelector<HTMLElement>('.col-details');
+    target?.focus({ preventScroll: true });
+  }, [frameRef, issueId]);
+  return useCallback((id) => {
+    steppedToRef.current = id;
+  }, []);
 }
 
 /**
@@ -214,7 +257,7 @@ function isTextEntryTarget(target: EventTarget | null): boolean {
  * (no project context), `selectedProject` is null and the panel
  * falls back to the issue's echoed `projectId` after the GET lands.
  */
-export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) {
+export function DetailsColumn({ issueId, sheet = false, modal = false, onReviewClose }: Props) {
   const { t } = useTranslation('details');
   const {
     selectedProject,
@@ -229,19 +272,29 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
   const outlet = useTasksOutlet();
   const position = taskPosition(outlet, issueId);
   const nextIssue = nextTaskId(outlet, issueId);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const focusCardAfterReview = useFocusCardAfterReview(frameRef, issueId);
   // sk-1272 — the row the mark takes out of the list hands the card over to
   // its neighbour. Here and not in the panel: the list, the place and the
   // selection are the column's, and the panel is mounted without them too.
   const followReviewMark = useNextAfterReview({
     issueId,
     place: JSON.stringify([selectedProject, selectedSpace, selectedComponent]),
-    openIssue: (id) => setSelectedIssue(id, selectedProject ?? ''),
-    closeIssue: clearSelectedIssue,
+    openIssue: (id) => {
+      focusCardAfterReview(id);
+      setSelectedIssue(id, selectedProject ?? '');
+    },
+    closeIssue: () => {
+      onReviewClose?.();
+      clearSelectedIssue();
+    },
   });
   const asModal = modal && !sheet && issueId !== null;
   const issueTitle = useCachedIssueTitle(asModal ? issueId : null);
-  const frameRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(frameRef, asModal);
+  // sk-1272 — the pane is a focus target of its own only where no dialog
+  // frame is: inside the window it would be a stop the trap does not know.
+  const paneTabIndex = sheet || asModal ? undefined : -1;
 
   // Esc closes the open issue / viewer. Two-stage priority (sk-41):
   //   1. Viewer is open → ESC closes the viewer first. The card stays.
@@ -363,7 +416,7 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
         <div
           ref={frameRef}
           className={frameClass}
-          tabIndex={asModal ? -1 : undefined}
+          tabIndex={sheet || asModal ? -1 : undefined}
           role={sheet || asModal ? 'dialog' : undefined}
           aria-modal={asModal ? true : undefined}
           aria-label={sheet ? t('sheet.title') : asModal ? (issueTitle ?? issueId ?? undefined) : undefined}
@@ -466,7 +519,7 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
   //       the left and viewer on the right inside the same column.
   if (selectedAttachment && selfOpenedFile) {
     return frame(
-      <div className="col-details col-details-viewer">
+      <div className="col-details col-details-viewer" tabIndex={paneTabIndex}>
         <FileViewerErrorBoundary onClose={closeAttachment}>
           <Suspense
             fallback={<div className="file-viewer-loading">{t('common:loading')}</div>}
@@ -484,7 +537,7 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
 
   if (selectedAttachment) {
     return frame(
-      <div className="col-details has-file-split">
+      <div className="col-details has-file-split" tabIndex={paneTabIndex}>
         <div className="col-details-card-pane">
           <IssueDetailPanel issueId={issueId} projectHandle={selectedProject} onReviewMark={followReviewMark} />
         </div>
@@ -506,7 +559,7 @@ export function DetailsColumn({ issueId, sheet = false, modal = false }: Props) 
   }
 
   return frame(
-    <div className="col-details">
+    <div className="col-details" tabIndex={paneTabIndex}>
       <IssueDetailPanel issueId={issueId} projectHandle={selectedProject} onReviewMark={followReviewMark} />
     </div>,
   );

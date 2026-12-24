@@ -24,6 +24,7 @@ import { invalidateForSignal } from '../../../lib/livePersonalSignal';
 import { issueDetailKey } from '../../../lib/useIssueDetail';
 import { remindersListKey } from '../../../lib/useReminders';
 import { uiPrefsKey } from '../../../lib/useUiPrefs';
+import { setViewportWidth } from '../../../test/viewport';
 import { Shell } from '../Shell';
 
 const USER = {
@@ -124,6 +125,8 @@ let requests: Array<{ method: string; url: URL }>;
 let markStatus: number;
 /** The next list reads that fail. */
 let failLists: number;
+/** The views in which the card is a pop-up window. */
+let modalViews: string[];
 let markGate: Gate;
 let listGate: Gate;
 
@@ -189,7 +192,7 @@ async function answer(method: string, url: URL, body: string): Promise<Response>
     case '/api/auth/me': return json(USER);
     case '/api/auth/config': return json({ authMode: 'local', signupEnabled: false, emailEnabled: false });
     case '/api/v1/me/ui-prefs':
-      return json({ issueModalViews: [], density: 'normal', navLayout: 'columns' });
+      return json({ issueModalViews: modalViews, density: 'normal', navLayout: 'columns' });
     case '/api/v1/me/spaces': return json(SPACES);
     case '/api/v1/me/notification-counts': return json({ reviewMechanicEnabled: true });
     case '/api/v1/me/assigned-to': return json(empty);
@@ -284,7 +287,7 @@ const PATHS = [
 
 function mount(at: string) {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(uiPrefsKey(USER.id), { issueModalViews: [], density: 'normal', navLayout: 'columns' });
+  qc.setQueryData(uiPrefsKey(USER.id), { issueModalViews: modalViews, density: 'normal', navLayout: 'columns' });
   render(
     <MantineProvider forceColorScheme="dark">
       <QueryClientProvider client={qc}>
@@ -401,6 +404,7 @@ beforeEach(() => {
   journal = [];
   markStatus = 200;
   failLists = 0;
+  modalViews = [];
   markGate = new Gate();
   listGate = new Gate();
   vi.stubGlobal(
@@ -906,6 +910,105 @@ describe('the user moved on before the step was taken', () => {
       expect(since(entries)).toEqual([]);
       expect(address()).toBe(expected);
     });
+  });
+});
+
+describe('the focus after the step', () => {
+  const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+  const taskRow = (id: string) => $(`.col-tasks [data-issue-id="${id}"]`);
+
+  /** Marks the open task the way a keyboard does: from the focused button. */
+  async function markFocused() {
+    const button = await markButton();
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
+    await mark();
+  }
+
+  test('in the pop-up window: the window itself', async () => {
+    modalViews = ['cards'];
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    await markFocused();
+    expect(address()).toBe(`/issues/${C}${Q}`);
+    expect($('.details-modal')).toBeTruthy();
+    expect(document.activeElement).toBe($('.details-modal'));
+  });
+
+  test('in the column: the pane of the new card', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    await markFocused();
+    expect(address()).toBe(`/issues/${C}${Q}`);
+    expect(document.activeElement).toBe($('.col-details'));
+  });
+
+  test('in the mobile sheet: the sheet, under its own name', async () => {
+    setViewportWidth(390);
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const name = $('.details-sheet').getAttribute('aria-label');
+    await markFocused();
+    expect(address()).toBe(`/issues/${C}${Q}`);
+    expect(document.activeElement).toBe($('.details-sheet'));
+    expect($('.details-sheet').getAttribute('aria-label')).toBe(name);
+  });
+
+  test('moved by the user while the list was read: it stays', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    listGate.hold();
+    await press();
+    await waitFor(() => expect(listGate.waiting).toBe(1));
+    act(() => taskRow(A).focus());
+    expect(document.activeElement).toBe(taskRow(A));
+    listGate.release();
+    await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
+    await settled();
+    expect(document.activeElement).toBe(taskRow(A));
+  });
+
+  test('a card opened from its row does not take the focus', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(taskRow(C));
+    expect(await cardShows(C)).toBeTruthy();
+    await settled();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test.each([
+    ['the column', []],
+    ['the pop-up window', ['cards']],
+  ])('the last task closed in %s: the header of the Tasks column', async (_, views) => {
+    modalViews = views;
+    const only = rows(B);
+    know(only);
+    world.delegated = only;
+    afterMark = [{ delegated: [] }];
+    await open(`/issues/${B}${Q}`, B, [B]);
+    const header = $('.col-tasks-header');
+    // jsdom focuses an inert element, a browser does not.
+    let inert: boolean | null = null;
+    header.addEventListener('focus', () => { inert = header.closest('[inert]') !== null; });
+    await markFocused();
+    expect(address()).toBe(`/${Q}`);
+    expect(document.activeElement).toBe($('.col-tasks-header'));
+    expect(inert).toBe(false);
+  });
+
+  test('the last task closed in the mobile sheet: the Tasks column', async () => {
+    setViewportWidth(390);
+    const only = rows(B);
+    know(only);
+    world.delegated = only;
+    afterMark = [{ delegated: [] }];
+    await open(`/issues/${B}${Q}`, B, [B]);
+    await markFocused();
+    expect(address()).toBe(`/${Q}`);
+    expect($('.details-sheet')).toBeNull();
+    expect([$('.col-tasks-header'), $('.zone-tab-active')]).toContain(document.activeElement);
   });
 });
 

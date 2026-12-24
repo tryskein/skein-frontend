@@ -2453,6 +2453,14 @@ mark.match-highlight {
   box-shadow: var(--shadow-popover);
 }
 
+/* sk-1272 — the pane and the sheet take the focus after a review mark
+ * opened the next task. Both fill their clipping ancestor to the edge, so
+ * the floor's ring (2px outside) would be cut off: draw it inside. */
+.col-details:focus-visible,
+.details-sheet:focus-visible {
+  outline-offset: -2px;
+}
+
 .details-modal-body {
   display: flex;
   flex: 1 1 0%;
