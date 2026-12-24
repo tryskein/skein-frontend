@@ -1126,6 +1126,7 @@ describe('the focus after the step', () => {
     expect(address()).toBe(`/issues/${C}${Q}`);
     expect($('.details-modal')).toBeTruthy();
     expect(document.activeElement).toBe($('.details-modal'));
+    expect($('.col-details').hasAttribute('tabindex')).toBe(false);
   });
 
   test('in the column: the pane of the new card', async () => {
@@ -1134,6 +1135,8 @@ describe('the focus after the step', () => {
     await markFocused();
     expect(address()).toBe(`/issues/${C}${Q}`);
     expect(document.activeElement).toBe($('.col-details'));
+    expect($('.col-details').getAttribute('tabindex')).toBe('-1');
+    expect($('.details-frame').hasAttribute('tabindex')).toBe(false);
   });
 
   test('in the mobile sheet: the sheet, under its own name', async () => {
@@ -1145,6 +1148,7 @@ describe('the focus after the step', () => {
     expect(address()).toBe(`/issues/${C}${Q}`);
     expect(document.activeElement).toBe($('.details-sheet'));
     expect($('.details-sheet').getAttribute('aria-label')).toBe(name);
+    expect($('.col-details').hasAttribute('tabindex')).toBe(false);
   });
 
   test('moved by the user while the list was read: it stays', async () => {
@@ -1189,6 +1193,56 @@ describe('the focus after the step', () => {
     expect(address()).toBe(`/${Q}`);
     expect(document.activeElement).toBe($('.col-tasks-header'));
     expect(inert).toBe(false);
+  });
+
+  test('a page opened without a card does not take the focus', async () => {
+    threeRows();
+    mount(`/${Q}`);
+    await waitFor(() => expect(shown()).toEqual([A, B, C]));
+    await settled();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  /** B alone in the list; a mark empties it. */
+  async function openOnly() {
+    const only = rows(B);
+    know(only);
+    world.delegated = only;
+    afterMark = [{ delegated: [] }];
+    await open(`/issues/${B}${Q}`, B, [B]);
+  }
+
+  test('the last task closed after the user moved the focus out of the card: it stays', async () => {
+    await openOnly();
+    await pressAndHoldList();
+    const search = screen.getByLabelText('Search tasks');
+    act(() => search.focus());
+    listGate.release();
+    await waitFor(() => expect(address()).toBe(`/${Q}`));
+    await settled();
+    expect(search.isConnected).toBe(true);
+    expect(document.activeElement).toBe(search);
+  });
+
+  test('the last task closed with the focus on its pane: the header of the Tasks column', async () => {
+    await openOnly();
+    const pane = $('.col-details');
+    act(() => pane.focus());
+    expect(document.activeElement).toBe(pane);
+    await mark();
+    expect(address()).toBe(`/${Q}`);
+    expect(document.activeElement).toBe($('.col-tasks-header'));
+  });
+
+  test('the last task closed beside a folded Tasks column: the folded column', async () => {
+    await openOnly();
+    fireEvent.click(
+      within($('.col-tasks-header')).getByRole('button', { name: 'Collapse Tasks column' }),
+    );
+    await waitFor(() => expect($('.col-tasks-collapsed')).not.toBeNull());
+    await markFocused();
+    expect(address()).toBe(`/${Q}`);
+    expect(document.activeElement).toBe($('.col-tasks-collapsed'));
   });
 
   test('the last task closed in the mobile sheet: the Tasks column', async () => {
