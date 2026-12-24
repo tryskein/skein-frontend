@@ -1238,9 +1238,14 @@ describe('the card holds text the server does not have', () => {
     threeRows();
     await open(`/issues/${B}${Q}`, B, [A, B, C]);
     await pressAndHoldList();
+    editGate.hold();
     fireEvent.blur(describeAs('new text'));
-    await waitFor(() => expect(edits).toHaveLength(1));
-    await flush();
+    await waitFor(() => expect(editGate.waiting).toBe(1));
+    expect(document.querySelector('.inline-edit-saving')).not.toBeNull();
+    editGate.release();
+    await waitFor(() =>
+      expect(document.querySelector('.inline-edit-saving, .inline-edit-dirty')).toBeNull(),
+    );
     listGate.release();
     await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
     expect(await cardShows(C)).toBeTruthy();
