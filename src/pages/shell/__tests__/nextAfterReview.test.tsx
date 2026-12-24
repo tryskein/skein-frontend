@@ -829,6 +829,32 @@ describe('when the step is taken', () => {
     expect(since(entries)).toEqual([{ url: `/issues/${C}${Q}`, type: 'PUSH' }]);
   });
 
+  test('once, though the list was invalidated again while it was read', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    listGate.hold();
+    await press();
+    await waitFor(() => expect(listGate.waiting).toBe(1));
+    act(() => { void qc.invalidateQueries({ queryKey: ['tasks'] }); });
+    await waitFor(() => expect(listGate.waiting).toBe(2));
+
+    // A row patched in place marks the list fresh, so the next invalidation
+    // is an event of its own and not only one more read.
+    act(() => {
+      qc.setQueriesData({ queryKey: ['tasks'], type: 'active' }, (data: unknown) => data);
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+    });
+    await waitFor(() => expect(listGate.waiting).toBe(3));
+    await flush();
+    expect(since(entries)).toEqual([]);
+
+    listGate.release();
+    await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
+    await settled();
+    expect(since(entries)).toEqual([{ url: `/issues/${C}${Q}`, type: 'PUSH' }]);
+  });
+
   test('the last loaded row with a next page: the row that moved into its place', async () => {
     const [a, b, n] = rows(A, B, N);
     know([a, b, n]);
