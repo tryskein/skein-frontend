@@ -17,10 +17,11 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationTyp
 import { useEffect } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { IssueSummary, IssueTreeNode } from '../../../api/issues';
+import type { IssueDetail, IssueSummary, IssueTreeNode } from '../../../api/issues';
 import { AuthProvider } from '../../../auth/AuthContext';
 import { KANBAN_CLOSED_WINDOW_DAYS } from '../../../lib/kanbanBoard';
 import { invalidateForSignal } from '../../../lib/livePersonalSignal';
+import { issueDetailKey } from '../../../lib/useIssueDetail';
 import { remindersListKey } from '../../../lib/useReminders';
 import { uiPrefsKey } from '../../../lib/useUiPrefs';
 import { Shell } from '../Shell';
@@ -892,6 +893,56 @@ describe('the user moved on before the step was taken', () => {
       expect(since(entries)).toEqual([]);
       expect(address()).toBe(expected);
     });
+  });
+});
+
+describe('the answer to a mark belongs to the card it was made on', () => {
+  /** Marks B, opens A while the answer is on its way, then lets it land. */
+  async function answerAfterOpeningA() {
+    const abc = rows(row(A, { version: 3 }), row(B, { version: 7 }), C);
+    know(abc);
+    world.delegated = abc;
+    afterMark = [{ delegated: without(abc, B) }];
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+
+    // Every state the entry of A goes through: a wrong one may be replaced
+    // by the next read before the test looks.
+    const statesOfA: IssueDetail[] = [];
+    const unsubscribe = qc.getQueryCache().subscribe((e) => {
+      const [key, id] = [JSON.stringify(e.query.queryKey), JSON.stringify(issueDetailKey(A))];
+      if (key === id && e.query.state.data) statesOfA.push(e.query.state.data as IssueDetail);
+    });
+    markGate.hold();
+    await press();
+    await waitFor(() => expect(markGate.waiting).toBe(1));
+    fireEvent.click(document.querySelector<HTMLElement>(`.col-tasks [data-issue-id="${A}"]`)!);
+    await cardShows(A);
+    await flush();
+    markGate.release();
+    await settled();
+    unsubscribe();
+
+    expect(statesOfA.length).toBeGreaterThan(0);
+    for (const state of statesOfA) {
+      expect(state).toMatchObject({ id: A, version: 3 });
+      expect(state.reviewedAt ?? null).toBeNull();
+    }
+    expect(await cardShows(A)).toBeTruthy();
+    expect(screen.queryByTestId('review-mark-done')).toBeNull();
+    return qc.getQueryData<IssueDetail>(issueDetailKey(B));
+  }
+
+  test('the mark went through', async () => {
+    const b = await answerAfterOpeningA();
+    expect(reviewed.get(B)).toBeTruthy();
+    expect(b).toMatchObject({ id: B, version: 7, reviewedAt: reviewed.get(B) });
+  });
+
+  test('the mark was refused', async () => {
+    markStatus = 422;
+    const b = await answerAfterOpeningA();
+    expect(b).toMatchObject({ id: B, version: 7 });
+    expect(b?.reviewedAt ?? null).toBeNull();
   });
 });
 
