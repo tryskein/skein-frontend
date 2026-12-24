@@ -100,7 +100,9 @@ export function DependenciesSection({
     requestAnimationFrame(() => addIdRef.current?.focus());
   };
   const [draftToId, setDraftToId] = useState('');
-  useCardHold(addOpen && draftToId.trim() !== '');
+  // Even with an empty id: the form has a list of types, and the page cannot
+  // tell when a native list is dropped down.
+  useCardHold(addOpen);
   const [draftType, setDraftType] = useState<DepType>('blocks');
 
   // sk-421.2 T023 (US-4, R-9) — on an epic the INCOMING hierarchy edges

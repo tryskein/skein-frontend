@@ -1241,6 +1241,17 @@ describe('a dialog or a menu of the card is open', () => {
     await stays(entries);
   });
 
+  test('the form of a new link, nothing typed yet', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    fireEvent.click(screen.getByRole('button', { name: 'Add dependency' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Issue id to depend on').value).toBe('');
+    await landList([A, C]);
+    await stays(entries);
+  });
+
   test('the status menu opened while the list was read', async () => {
     threeRows();
     await open(`/issues/${B}${Q}`, B, [A, B, C]);
