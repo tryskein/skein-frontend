@@ -45,6 +45,12 @@ describe('neighbours left together with it', () => {
   });
 });
 
+describe('a row above the last loaded one was marked', () => {
+  test('the rows below left with it and a new one came: the row above', () => {
+    expect(nextAfterReview(['t-9', 't-2', 't-7'], ['t-9', 't-3'], 't-2', true)).toEqual(open('t-9'));
+  });
+});
+
 describe('the last loaded row was marked', () => {
   test('a new row took its place and there were more pages: open the new row', () => {
     expect(nextAfterReview(['t-9', 't-2'], ['t-9', 't-3'], 't-2', true)).toEqual(open('t-3'));
