@@ -848,6 +848,27 @@ describe('the selection does not change', () => {
     expect(since(entries)).toEqual([]);
   });
 
+  test('the mark was refused after another read had taken the task out of the list', async () => {
+    const abc = threeRows();
+    markStatus = 422;
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    markGate.hold();
+    await press();
+    await waitFor(() => expect(markGate.waiting).toBe(1));
+    world.delegated = without(abc, B);
+    await act(async () => { await qc.invalidateQueries({ queryKey: ['tasks'] }); });
+    await flush();
+    expect(shown()).toEqual([A, C]);
+
+    markGate.release();
+    await settled();
+    expect(since(entries)).toEqual([]);
+    await reread();
+    expect(since(entries)).toEqual([]);
+    expect(marks()).toBe(1);
+  });
+
   test('the task stayed in the list, even if it leaves later', async () => {
     store('skein.tasks.statusFilter', 'all');
     const abc = rows(A, B, C);
