@@ -57,7 +57,7 @@ function issue(id: string, title: string) {
   return {
     id,
     projectId: 'p1',
-    parentIdCurrent: null,
+    parentIdCurrent: null as string | null,
     version: 1,
     title,
     type: 'task',
@@ -85,12 +85,15 @@ function issue(id: string, title: string) {
 const ALL = [issue('sk-1', 'One'), issue('sk-3', 'Three'), issue('sk-9', 'Nine')];
 const DELEGATED = [issue('sk-3', 'Three'), issue('sk-9', 'Nine')];
 
+/** One test's own rows instead of the two sets above; `null` = the sets. */
+let ownRows: Array<ReturnType<typeof issue>> | null = null;
+
 vi.mock('../../../lib/useTasks', async (importActual) => {
   const actual = await importActual<Record<string, unknown>>();
   return {
     ...actual,
     useTasks: (args: { outboxMode: boolean; onMeMode: boolean }) => {
-      const data = args.outboxMode || args.onMeMode ? DELEGATED : ALL;
+      const data = ownRows ?? (args.outboxMode || args.onMeMode ? DELEGATED : ALL);
       return {
         data,
         tree: null,
@@ -248,6 +251,7 @@ function tabCount(name: string): string | null {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ownRows = null;
   window.localStorage.clear();
   setViewportWidth(DESKTOP);
 });
@@ -863,6 +867,37 @@ describe('M-2 — the sheet header offers the next task', () => {
     // …and the way OUT is untouched by that, which is the part the
     // sheet cannot be without.
     expect(screen.getByRole('button', { name: 'Back to the task list' })).toBeTruthy();
+  });
+
+  test('in the tree, the counters and «next» go by the loaded list, not by the rows drawn', () => {
+    // sk-1272 — the tree draws sk-1, sk-9, sk-3 and hides sk-12 under the
+    // folded sk-3. That order exists for the step after a review mark; the
+    // sheet's position and the totals keep the list's own.
+    setViewportWidth(MOBILE);
+    window.localStorage.setItem('skein.tasks.view', 'tree');
+    window.localStorage.setItem('skein.tasks.tree.p.expanded', JSON.stringify(['sk-1']));
+    ownRows = [
+      issue('sk-1', 'One'),
+      issue('sk-3', 'Three'),
+      { ...issue('sk-9', 'Nine'), parentIdCurrent: 'sk-1' },
+      { ...issue('sk-12', 'Twelve'), parentIdCurrent: 'sk-3' },
+    ];
+    render(
+      <Wrapper at="/projects/p/issues/sk-1">
+        <Shell />
+      </Wrapper>,
+    );
+    const drawn = [...document.querySelectorAll<HTMLElement>('.col-tasks [data-issue-id]')];
+    expect(drawn.map((el) => el.dataset.issueId)).toEqual(['sk-1', 'sk-9', 'sk-3']);
+    expect(document.querySelector('.details-sheet-position')?.textContent).toBe('1 of 4');
+    expect(document.querySelector('.col-tasks-header .col-header-count')?.textContent)
+      .toBe('4 · 1 collapsed');
+    expect(tabCount('Tasks')).toBe('4');
+
+    fireEvent.click(nextButton()!);
+    expect(document.querySelector('.details-sheet-position')?.textContent).toBe('2 of 4');
+    expect(document.querySelector('.col-tasks [data-issue-id].selected')?.getAttribute('data-issue-id'))
+      .toBe('sk-3');
   });
 
   test('there is no chevron off the sheet — this is the phone’s control', () => {
