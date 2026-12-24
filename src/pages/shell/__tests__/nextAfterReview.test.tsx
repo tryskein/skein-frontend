@@ -1156,6 +1156,25 @@ describe('the card holds text the server does not have', () => {
     expect(composer().value).toBe('half a thought');
   });
 
+  test('the old title typed back while the new one is being saved', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    editGate.hold();
+    const title = screen.getByDisplayValue(titleOf(B));
+    type(title, 'Another title');
+    fireEvent.blur(title);
+    await waitFor(() => expect(editGate.waiting).toBe(1));
+    type(title, titleOf(B));
+    await landList([A, C]);
+    expect(since(entries)).toEqual([]);
+
+    editGate.release();
+    await settled();
+    await stays(entries);
+  });
+
   test('a comment posted before the list arrived: the step is taken', async () => {
     threeRows();
     await open(`/issues/${B}${Q}`, B, [A, B, C]);

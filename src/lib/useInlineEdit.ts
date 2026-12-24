@@ -106,8 +106,10 @@ export function useInlineEdit<T>(
   const [lastSaved, setLastSaved] = useState<string>(initialString);
 
   const isDirty = value !== lastSaved;
-  // Waiting for the timer, on its way or refused: dirty in all three.
-  useCardHold(isDirty);
+  // Dirty while the text waits for the timer, is on its way or was refused.
+  // On its way is named apart: with the old text typed back the field is
+  // clean again, but the server is still about to take the other one.
+  useCardHold(isDirty || isFlushing);
 
   // Refs so the debounce closure always sees the latest values without
   // having to add them to a dep array (which would re-create the timer
