@@ -466,10 +466,12 @@ describe('the mark opens the neighbour', () => {
     expect(await cardShows(C)).toBeTruthy();
     expect(marks()).toBe(1);
 
-    // `?q=` is the card looking its project up, not a read of a list.
+    // The one request left out: a card looking its own project up by its id.
+    const looksCardUp = (url: URL) =>
+      url.pathname === '/api/v1/issues' && [B, C].includes(url.searchParams.get('q') ?? '');
     const listReads = requests
       .slice(sent)
-      .filter((r) => r.method === 'GET' && !r.url.searchParams.has('q'))
+      .filter((r) => r.method === 'GET' && !looksCardUp(r.url))
       .map((r) => r.url.pathname)
       .filter((p) =>
         /^\/api\/v1\/(issues|issues\/tree|search|me\/(created-by|assigned-to|assigned-by))$/.test(p)
