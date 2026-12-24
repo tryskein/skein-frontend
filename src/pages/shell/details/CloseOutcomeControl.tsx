@@ -17,7 +17,7 @@ import {
   isDoneOutcome,
   isKnownCloseOutcome,
 } from '../../../lib/closeOutcome';
-import { useUnsavedText } from '../../../lib/unsavedText';
+import { useCardHold } from '../../../lib/cardHold';
 import { issueDependenciesKey } from '../../../lib/useIssueDetail';
 import {
   CloseOutcomePicker,
@@ -100,7 +100,6 @@ export function CloseOutcomeControl({ issue, onUpdateField }: CloseOutcomeContro
   const [opened, setOpened] = useState(false);
   const [outcome, setOutcome] = useState<CloseOutcome>('done');
   const [target, setTarget] = useState('');
-  useUnsavedText(opened && target.trim() !== '');
   const [saving, setSaving] = useState(false);
 
   // sk-540.2 — edges for exception (a); see the file's doc block.
@@ -115,6 +114,9 @@ export function CloseOutcomeControl({ issue, onUpdateField }: CloseOutcomeContro
   // outcome: the server rejects it on input, and showing the control for it
   // would promise an edit of something that does not exist.
   const arrived = typeof current === 'string' && current !== '';
+  // Only while the dialog is drawn: below, a task that is no longer closed
+  // draws nothing and leaves `opened` as it was.
+  useCardHold(opened && issue.status === 'closed' && arrived);
   // Both conditions are named, although INV-1 makes them the same: an outcome exists
   // if and only if the task is closed. If the api breaks this invariant,
   // the card stays silent rather than showing a contradiction.

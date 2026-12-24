@@ -23,6 +23,7 @@ import type {
 import { allowedTransitions, dismissIssue, undismissIssue } from '../../../api/issues';
 import { CreateSubtaskButton } from './CreateSubtaskButton';
 import { useAuth } from '../../../auth/AuthContext';
+import { useCardHold } from '../../../lib/cardHold';
 import { useLayoutState } from '../../../lib/useLayoutState';
 import { issueDetailKey } from '../../../lib/useIssueDetail';
 import { useToaster } from '../../../components/Toaster';
@@ -321,6 +322,7 @@ export function DetailsHeader({
   const showResumeButton = inChain && dismissed && !isAssignee && !isCreator;
 
   const [dropConfirmOpen, setDropConfirmOpen] = useState(false);
+  useCardHold(statusOpen || priorityOpen || typeOpen || dropConfirmOpen);
 
   // Both mutations refresh:
   //   - this issue's detail (the new previousAssignees/dismissedBy

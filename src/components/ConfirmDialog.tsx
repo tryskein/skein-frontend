@@ -1,6 +1,7 @@
 import { Group, Modal, Stack, Text } from '@mantine/core';
 import { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCardHold } from '../lib/cardHold';
 
 /**
  * ConfirmDialog wraps a Mantine <Modal> with a cancel / confirm pair of
@@ -53,6 +54,7 @@ export function ConfirmDialog({
   // default parameter would be evaluated before `t` exists, and the
   // fallback must follow the active language, not the module load order.
   const { t } = useTranslation('common');
+  useCardHold(opened);
   const resolvedTitle = title ?? t('confirmDialog.title');
   const resolvedConfirm = confirmLabel ?? t('confirmDialog.confirm');
   const resolvedCancel = cancelLabel ?? t('confirmDialog.cancel');

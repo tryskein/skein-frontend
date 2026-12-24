@@ -30,7 +30,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useUnsavedText } from './unsavedText';
+import { useCardHold } from './cardHold';
 
 export interface UseInlineEditArgs<T> {
   /**
@@ -107,7 +107,7 @@ export function useInlineEdit<T>(
 
   const isDirty = value !== lastSaved;
   // Waiting for the timer, on its way or refused: dirty in all three.
-  useUnsavedText(isDirty);
+  useCardHold(isDirty);
 
   // Refs so the debounce closure always sees the latest values without
   // having to add them to a dep array (which would re-create the timer

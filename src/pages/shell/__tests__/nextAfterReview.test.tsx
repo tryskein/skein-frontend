@@ -1039,6 +1039,27 @@ describe('the focus after the step', () => {
   });
 });
 
+/** Presses the button and stops where the list is being read again. */
+async function pressAndHoldList() {
+  listGate.hold();
+  await press();
+  await waitFor(() => expect(listGate.waiting).toBe(1));
+}
+
+async function landList(expected: string[]) {
+  listGate.release();
+  await waitFor(() => expect(shown()).toEqual(expected));
+  await flush();
+}
+
+/** No step was taken, and the next read of the list takes none either. */
+async function stays(entries: number) {
+  expect(since(entries)).toEqual([]);
+  await reread();
+  expect(since(entries)).toEqual([]);
+  expect(await cardShows(B)).toBeTruthy();
+}
+
 describe('the card holds text the server does not have', () => {
   const composer = () => screen.getByLabelText<HTMLTextAreaElement>('Add comment');
   const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
@@ -1049,27 +1070,6 @@ describe('the card holds text the server does not have', () => {
     const editor = screen.getByRole('textbox', { name: 'Description' });
     type(editor, value);
     return editor;
-  }
-
-  /** Presses the button and stops where the list is being read again. */
-  async function pressAndHoldList() {
-    listGate.hold();
-    await press();
-    await waitFor(() => expect(listGate.waiting).toBe(1));
-  }
-
-  async function landList(expected: string[]) {
-    listGate.release();
-    await waitFor(() => expect(shown()).toEqual(expected));
-    await flush();
-  }
-
-  /** No step was taken, and the next read of the list takes none either. */
-  async function stays(entries: number) {
-    expect(since(entries)).toEqual([]);
-    await reread();
-    expect(since(entries)).toEqual([]);
-    expect(await cardShows(B)).toBeTruthy();
   }
 
   test('a comment typed before the mark', async () => {
@@ -1177,6 +1177,64 @@ describe('the card holds text the server does not have', () => {
     await pressAndHoldList();
     fireEvent.blur(describeAs('new text'));
     await waitFor(() => expect(edits).toHaveLength(1));
+    await flush();
+    listGate.release();
+    await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
+    expect(await cardShows(C)).toBeTruthy();
+  });
+});
+
+describe('a dialog or a menu of the card is open', () => {
+  const openMove = async () => {
+    fireEvent.click(screen.getByRole('button', { name: `Move ${B} to a different epic` }));
+    return screen.findByRole('dialog', { name: 'Move issue' });
+  };
+
+  test('a dialog opened while the list was read', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    const dialog = await openMove();
+    await landList([A, C]);
+    await stays(entries);
+
+    // The step is gone for good, not put off until the dialog is closed.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await stays(entries);
+  });
+
+  test('the status menu opened while the list was read', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    fireEvent.click(screen.getByRole('button', { name: 'Status: closed' }));
+    await screen.findByRole('menu');
+    await landList([A, C]);
+    await stays(entries);
+    expect(screen.getByRole('menu')).toBeTruthy();
+  });
+
+  test('the only task of the list: the card stays open', async () => {
+    const only = rows(B);
+    know(only);
+    world.delegated = only;
+    afterMark = [{ delegated: [] }];
+    await open(`/issues/${B}${Q}`, B, [B]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    await openMove();
+    await landList([]);
+    await stays(entries);
+  });
+
+  test('a dialog closed before the list arrived: the step is taken', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    await pressAndHoldList();
+    const dialog = await openMove();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await flush();
     listGate.release();
     await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));

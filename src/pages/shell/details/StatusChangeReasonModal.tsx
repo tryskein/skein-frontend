@@ -8,7 +8,7 @@ import type {
 } from '../../../api/issues';
 import { DANGER_BUTTON_VARS } from '../../../lib/dangerButtonVars';
 import { closeTargetRequired } from '../../../lib/closeOutcome';
-import { useUnsavedText } from '../../../lib/unsavedText';
+import { useCardHold } from '../../../lib/cardHold';
 import {
   CloseOutcomePicker,
   closeOutcomePayload,
@@ -106,7 +106,7 @@ export function StatusChangeReasonModal({
   // "closed", and the modal offers the same thing that would happen without it.
   const [outcome, setOutcome] = useState<KnownCloseOutcome>('done');
   const [target, setTarget] = useState('');
-  useUnsavedText(opened && (reason.trim() !== '' || target.trim() !== ''));
+  useCardHold(opened);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Reset the textarea every time the modal opens (or the target issue

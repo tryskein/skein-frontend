@@ -14,7 +14,7 @@ import {
   formatRingingSince,
   reminderState,
 } from "../../../../lib/reminderCountdown";
-import { useUnsavedText } from "../../../../lib/unsavedText";
+import { useCardHold } from "../../../../lib/cardHold";
 import { formatTimestamp } from "../../../../components/format";
 import type { Reminder, SnoozeBy } from "../../../../api/reminders";
 import { Section } from "../Section";
@@ -148,7 +148,7 @@ function ReminderRow({ reminder, now }: { reminder: Reminder; now: number }) {
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [customDate, setCustomDate] = useState("");
-  useUnsavedText(snoozeOpen && (reason.trim() !== "" || customDate !== ""));
+  useCardHold(snoozeOpen && (reason.trim() !== "" || customDate !== ""));
   const snoozePanelId = useId();
   const snoozeToggleId = useId();
   const dismissBtnId = useId();
@@ -349,7 +349,7 @@ function AddReminderForm({
   const createMut = useCreateReminder();
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
-  useUnsavedText(note.trim() !== "" || when !== "");
+  useCardHold(note.trim() !== "" || when !== "");
 
   const submit = () => {
     const iso = localInputToIso(when);

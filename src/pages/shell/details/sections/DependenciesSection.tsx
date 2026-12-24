@@ -13,7 +13,7 @@ import {
 import { DependencyRow } from '../../../../components/DependencyRow';
 import { DEP_TYPE_GLYPHS, DEP_TYPE_TOOLTIPS } from '../../../../lib/depTypeIcons';
 import { issueDependenciesKey, issueDetailKey } from '../../../../lib/useIssueDetail';
-import { useUnsavedText } from '../../../../lib/unsavedText';
+import { useCardHold } from '../../../../lib/cardHold';
 import { useToaster } from '../../../../components/Toaster';
 import { Section } from '../Section';
 import { extractMessage } from '../../../../lib/extractApiMessage';
@@ -100,7 +100,7 @@ export function DependenciesSection({
     requestAnimationFrame(() => addIdRef.current?.focus());
   };
   const [draftToId, setDraftToId] = useState('');
-  useUnsavedText(addOpen && draftToId.trim() !== '');
+  useCardHold(addOpen && draftToId.trim() !== '');
   const [draftType, setDraftType] = useState<DepType>('blocks');
 
   // sk-421.2 T023 (US-4, R-9) — on an epic the INCOMING hierarchy edges

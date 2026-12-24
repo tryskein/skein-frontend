@@ -15,7 +15,7 @@ import { useAuthOptional } from '../auth/AuthContext';
 import { toaster } from './Toaster';
 import { Avatar } from './Avatar';
 import { ConfirmDialog } from './ConfirmDialog';
-import { useUnsavedText } from '../lib/unsavedText';
+import { useCardHold } from '../lib/cardHold';
 import { ErrorFrame } from './ErrorFrame';
 import { UserMention } from './UserMention';
 import { formatTimestamp } from './format';
@@ -157,7 +157,7 @@ export function CommentsThread({
   const callerUserId = auth?.user?.id ?? null;
   const callerUsername = auth?.user?.username ?? null;
   const [draft, setDraft] = useState('');
-  useUnsavedText(draft.trim() !== '');
+  useCardHold(draft.trim() !== '');
   const [error, setError] = useState<string | null>(null);
   // The provisional row's body, owned here rather than read off the
   // mutation — see the note above `PendingCommentRow`'s render below.
@@ -524,7 +524,7 @@ function CommentRow({
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState(comment.body);
-  useUnsavedText(editing && editDraft.trim() !== comment.body.trim());
+  useCardHold(editing && editDraft.trim() !== comment.body.trim());
   const [editError, setEditError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 

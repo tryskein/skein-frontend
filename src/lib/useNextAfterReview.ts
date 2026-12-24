@@ -16,9 +16,9 @@
  *   - a refused mark, a failed or cancelled read, another card, place,
  *     filter or view drops the intent for good: coming back does not bring
  *     it back;
- *   - so does text in the card that the server does not have
- *     (`unsavedText.ts`). It is looked at when the step is due, not at the
- *     press: it may be typed, or saved, while the list is being read.
+ *   - so does a card the user is busy with: unsaved text, an open dialog or
+ *     menu (`cardHold.ts`). It is looked at when the step is due, not at the
+ *     press: any of them may come or go while the list is being read.
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
@@ -50,8 +50,8 @@ export interface UseNextAfterReviewArgs {
   issueId: string | null;
   /** Signature of the selected place (project, component, space). */
   place: string;
-  /** Whether the open card holds text the server does not have. */
-  hasUnsavedText: () => boolean;
+  /** Whether the open card has unsaved text or an open dialog or menu. */
+  isCardHeld: () => boolean;
   openIssue: (id: string) => void;
   closeIssue: () => void;
 }
@@ -64,7 +64,7 @@ export interface UseNextAfterReviewArgs {
 export function useNextAfterReview({
   issueId,
   place,
-  hasUnsavedText,
+  isCardHeld,
   openIssue,
   closeIssue,
 }: UseNextAfterReviewArgs): () => ReviewMarkOutcome | undefined {
@@ -98,7 +98,7 @@ export function useNextAfterReview({
     if (!intent.marked || intent.landedAt === null) return;
     if (visible.reads < intent.landedAt) return;
     drop();
-    if (visible.order === null || hasUnsavedText()) return;
+    if (visible.order === null || isCardHeld()) return;
     const next = nextAfterReview(intent.before, visible.order, intent.markedId, intent.hadMore);
     if (next.kind === 'open') openIssue(next.id);
     else if (next.kind === 'close') closeIssue();
