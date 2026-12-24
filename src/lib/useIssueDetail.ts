@@ -661,16 +661,20 @@ export function useIssueDetail(
     },
   });
 
+  // The marked issue travels in the variables, not in the closure: the panel
+  // stays mounted when another card is opened, and a re-render hands a
+  // pending mutation the new render's callbacks. With `issueId` from the
+  // closure, the answer for one card would land in the cache of another.
   const markReviewedMutation = useMutation<
     IssueDetail,
     Error,
-    { expectedVersion: number },
+    { projectId: string; markedId: string; expectedVersion: number },
     { previous: IssueDetail | undefined }
   >({
-    mutationFn: async ({ expectedVersion }) =>
-      markReviewed(projectHandle!, issueId!, expectedVersion),
-    onMutate: async () => {
-      const key = issueDetailKey(issueId!);
+    mutationFn: async ({ projectId, markedId, expectedVersion }) =>
+      markReviewed(projectId, markedId, expectedVersion),
+    onMutate: async ({ markedId }) => {
+      const key = issueDetailKey(markedId);
       await qc.cancelQueries({ queryKey: key });
       const previous = qc.getQueryData<IssueDetail>(key);
       if (previous) {
@@ -682,14 +686,14 @@ export function useIssueDetail(
       }
       return { previous };
     },
-    onError: (err, _vars, ctx) => {
-      const key = issueDetailKey(issueId!);
+    onError: (err, { markedId }, ctx) => {
+      const key = issueDetailKey(markedId);
       if (ctx?.previous) qc.setQueryData<IssueDetail>(key, ctx.previous);
       else void qc.invalidateQueries({ queryKey: key });
       toast.error(formatPatchError(err));
     },
-    onSuccess: (dto) => {
-      qc.setQueryData<IssueDetail>(issueDetailKey(issueId!), dto);
+    onSuccess: (dto, { markedId }) => {
+      qc.setQueryData<IssueDetail>(issueDetailKey(markedId), dto);
       invalidateUnreviewedSurfaces(qc);
     },
   });
@@ -795,12 +799,14 @@ export function useIssueDetail(
     }
     try {
       return await markReviewedMutation.mutateAsync({
+        projectId: projectHandle!,
+        markedId: issueId!,
         expectedVersion: cur.version,
       });
     } catch {
       return null;
     }
-  }, [markReviewedMutation, qc, issueId, toast]);
+  }, [markReviewedMutation, qc, projectHandle, issueId, toast]);
 
   const accept = useCallback(async () => {
     const cur = qc.getQueryData<IssueDetail>(issueDetailKey(issueId!));
