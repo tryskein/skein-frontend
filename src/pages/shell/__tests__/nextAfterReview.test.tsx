@@ -810,7 +810,8 @@ describe('when the step is taken', () => {
     know([a, b, n]);
     world.delegated = [a, b];
     world.hasMore = true;
-    afterMark = [{ delegated: [a, n] }];
+    // The page that moved up was the last one: what counts is the press.
+    afterMark = [{ delegated: [a, n], hasMore: false }];
     await open(`/issues/${B}${Q}`, B, [A, B]);
     await mark();
     expect(address()).toBe(`/issues/${N}${Q}`);
@@ -820,7 +821,8 @@ describe('when the step is taken', () => {
     const [a, b, n] = rows(A, B, N);
     know([a, b, n]);
     world.delegated = [a, b];
-    afterMark = [{ delegated: [a, n] }];
+    // Pages that appear only with the new read do not count.
+    afterMark = [{ delegated: [a, n], hasMore: true }];
     await open(`/issues/${B}${Q}`, B, [A, B]);
     await mark();
     expect(shown()).toEqual([A, N]);
