@@ -1035,6 +1035,77 @@ describe('the user moved on before the step was taken', () => {
   });
 });
 
+describe('the user changed what the column shows while the list was read', () => {
+  const pick = async (field: string, option: RegExp) => {
+    fireEvent.click(await screen.findByRole('textbox', { name: field }));
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+    await flush();
+  };
+
+  async function markAndHoldList() {
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    await pressAndHoldList();
+  }
+
+  /** The list lands, is read once more, and the address stays as it is. */
+  async function landsWithoutStep() {
+    const entries = journal.length;
+    listGate.release();
+    await settled();
+    expect(since(entries)).toEqual([]);
+    await reread();
+    expect(since(entries)).toEqual([]);
+    expect(marks()).toBe(1);
+    expect(await cardShows(B)).toBeTruthy();
+  }
+
+  test('the Reminders lens', async () => {
+    threeRows();
+    await markAndHoldList();
+    fireEvent.click(document.querySelector<HTMLElement>('.lens-toggle.budilnik')!);
+    await waitFor(() => expect(document.querySelector('.col-tasks-budilnik')).not.toBeNull());
+    await flush();
+    expect(address()).toBe(`/issues/${B}?lens=budilnik`);
+    await landsWithoutStep();
+  });
+
+  // In each of these the neighbours are still there and the marked task is
+  // not: only the change itself keeps the card open.
+  test.each<[string, Record<string, string>, () => Promise<void>]>([
+    ['the columns of the board',
+      { 'skein.tasks.view': 'kanban', 'skein.tasks.kanbanAxis': 'priority' },
+      async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'View settings' }));
+        await pick('Columns', /bug, feature, task, epic/);
+        expect(window.localStorage.getItem('skein.tasks.kanbanAxis')).toBe('type');
+      }],
+    ['the project focus of the board',
+      {
+        'skein.tasks.view': 'kanban',
+        'skein.tasks.kanbanAxis': 'priority',
+        'skein.tasks.kanbanProjectFocus': PROJECT,
+      },
+      async () => {
+        await pick('Project focus', /^other/);
+        expect(window.localStorage.getItem('skein.tasks.kanbanProjectFocus')).toContain(OTHER_PROJECT);
+      }],
+    ['the link lens of the tree',
+      { 'skein.tasks.view': 'tree' },
+      async () => {
+        await pick('Tree edges', /^blocks/);
+        expect(window.localStorage.getItem('skein.tasks.tree.__cross__.depTypes')).toContain('blocks');
+      }],
+  ])('%s', async (_name, stored, change) => {
+    for (const [key, value] of Object.entries(stored)) store(key, value);
+    threeRows();
+    await markAndHoldList();
+    await change();
+    expect(shown()).toEqual([A, B, C]);
+    await landsWithoutStep();
+    expect(shown()).toEqual([A, C]);
+  });
+});
+
 describe('the focus after the step', () => {
   const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
   const taskRow = (id: string) => $(`.col-tasks [data-issue-id="${id}"]`);
