@@ -914,6 +914,25 @@ describe('the selection does not change', () => {
     expect(marks()).toBe(1);
   });
 
+  test('the mark was made before the list was read for the first time', async () => {
+    threeRows();
+    listGate.hold();
+    mount(`/issues/${B}${Q}`);
+    await cardShows(B);
+    await waitFor(() => expect(listGate.waiting).toBe(1));
+    const entries = journal.length;
+    await press();
+    await waitFor(() => expect(marks()).toBe(1));
+    await flush();
+
+    listGate.release();
+    await waitFor(() => expect(shown()).toEqual([A, C]));
+    await settled();
+    expect(marks()).toBe(1);
+    expect(since(entries)).toEqual([]);
+    expect(await cardShows(B)).toBeTruthy();
+  });
+
   test('the task stayed in the list, even if it leaves later', async () => {
     store('skein.tasks.statusFilter', 'all');
     const abc = rows(A, B, C);
