@@ -2454,8 +2454,10 @@ mark.match-highlight {
 }
 
 /* sk-1272 — the pane and the sheet take the focus after a review mark
- * opened the next task. Both fill their clipping ancestor to the edge, so
- * the floor's ring (2px outside) would be cut off: draw it inside. */
+ * opened the next task, the header of the Tasks column after it closed the
+ * last one. All fill their clipping ancestor to the edge, so the floor's
+ * ring (2px outside) would be cut off: draw it inside. */
+.col-tasks-header:focus-visible,
 .col-details:focus-visible,
 .details-sheet:focus-visible {
   outline-offset: -2px;
