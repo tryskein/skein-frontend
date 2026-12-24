@@ -9,6 +9,7 @@ import {
   type IssueType,
 } from '../../../api/issues';
 import { SkeinTooltip } from '../../../components/SkeinTooltip';
+import { useUnsavedText } from '../../../lib/unsavedText';
 
 /**
  * sk-118 (§6, decision §11.8) — the "Create subtask" affordance that
@@ -59,6 +60,7 @@ export function CreateSubtaskButton({
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
+  useUnsavedText(open && title.trim() !== '');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 

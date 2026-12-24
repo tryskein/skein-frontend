@@ -14,6 +14,7 @@ import {
 import { useToaster } from '../../../../components/Toaster';
 import { useAuth } from '../../../../auth/AuthContext';
 import { useLayoutState } from '../../../../lib/useLayoutState';
+import { useUnsavedText } from '../../../../lib/unsavedText';
 import {
   layeredTreeQueryKey,
   useLayeredTree,
@@ -335,6 +336,7 @@ export function EpicProgressSection({ issue }: EpicProgressSectionProps) {
   // Inline "add child" form state.
   const [addOpen, setAddOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
+  useUnsavedText(addOpen && draftTitle.trim() !== '');
   const [draftType, setDraftType] = useState<Exclude<IssueType, 'epic'>>('task');
 
   const createMut = useMutation<IssueDetail, Error, void>({

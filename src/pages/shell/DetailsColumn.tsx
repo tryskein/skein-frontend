@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
   type RefObject,
@@ -17,6 +18,7 @@ import { issueDetailKey } from '../../lib/useIssueDetail';
 import { useLayoutState } from '../../lib/useLayoutState';
 import { useNextAfterReview } from '../../lib/useNextAfterReview';
 import { useDialogFocusTrap } from '../../lib/useDialogFocusTrap';
+import { UnsavedTextProvider, type UnsavedTextRegistry } from '../../lib/unsavedText';
 import { nextTaskId, taskPosition, useTasksOutlet } from '../../lib/useTasksOutlet';
 import { IssueDetailPanel } from './details/IssueDetailPanel';
 
@@ -274,12 +276,14 @@ export function DetailsColumn({ issueId, sheet = false, modal = false, onReviewC
   const nextIssue = nextTaskId(outlet, issueId);
   const frameRef = useRef<HTMLDivElement>(null);
   const focusCardAfterReview = useFocusCardAfterReview(frameRef, issueId);
+  const [unsavedText] = useState<UnsavedTextRegistry>(() => new Set());
   // sk-1272 — the row the mark takes out of the list hands the card over to
   // its neighbour. Here and not in the panel: the list, the place and the
   // selection are the column's, and the panel is mounted without them too.
   const followReviewMark = useNextAfterReview({
     issueId,
     place: JSON.stringify([selectedProject, selectedSpace, selectedComponent]),
+    hasUnsavedText: () => unsavedText.size > 0,
     openIssue: (id) => {
       focusCardAfterReview(id);
       setSelectedIssue(id, selectedProject ?? '');
@@ -500,7 +504,7 @@ export function DetailsColumn({ issueId, sheet = false, modal = false, onReviewC
             </div>
           ) : null}
           <div className={bodyClass}>
-            {content}
+            <UnsavedTextProvider value={unsavedText}>{content}</UnsavedTextProvider>
           </div>
         </div>
       </>

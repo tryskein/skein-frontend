@@ -15,7 +15,10 @@
  *     the column draws it;
  *   - a refused mark, a failed or cancelled read, another card, place,
  *     filter or view drops the intent for good: coming back does not bring
- *     it back.
+ *     it back;
+ *   - so does text in the card that the server does not have
+ *     (`unsavedText.ts`). It is looked at when the step is due, not at the
+ *     press: it may be typed, or saved, while the list is being read.
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
@@ -47,6 +50,8 @@ export interface UseNextAfterReviewArgs {
   issueId: string | null;
   /** Signature of the selected place (project, component, space). */
   place: string;
+  /** Whether the open card holds text the server does not have. */
+  hasUnsavedText: () => boolean;
   openIssue: (id: string) => void;
   closeIssue: () => void;
 }
@@ -59,6 +64,7 @@ export interface UseNextAfterReviewArgs {
 export function useNextAfterReview({
   issueId,
   place,
+  hasUnsavedText,
   openIssue,
   closeIssue,
 }: UseNextAfterReviewArgs): () => ReviewMarkOutcome | undefined {
@@ -92,7 +98,7 @@ export function useNextAfterReview({
     if (!intent.marked || intent.landedAt === null) return;
     if (visible.reads < intent.landedAt) return;
     drop();
-    if (visible.order === null) return;
+    if (visible.order === null || hasUnsavedText()) return;
     const next = nextAfterReview(intent.before, visible.order, intent.markedId, intent.hadMore);
     if (next.kind === 'open') openIssue(next.id);
     else if (next.kind === 'close') closeIssue();

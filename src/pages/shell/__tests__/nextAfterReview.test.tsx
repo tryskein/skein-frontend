@@ -127,6 +127,11 @@ let markStatus: number;
 let failLists: number;
 /** The views in which the card is a pop-up window. */
 let modalViews: string[];
+/** What the server says to an edit of a text field, and the edits it got. */
+let editStatus: number;
+let edits: Array<{ id: string; patch: Record<string, unknown> }>;
+let editGate: Gate;
+let commentGate: Gate;
 let markGate: Gate;
 let listGate: Gate;
 
@@ -143,6 +148,7 @@ function detail(id: string) {
     closedAt: it.updatedAt, closedReason: 'done', closeOutcome: 'done', metadata: {}, commentsCount: 0,
     commitRefs: [], mentions: [], blockers: [],
     reviewRequired: !flagOff.has(id),
+    ...Object.assign({}, ...(editStatus === 200 ? edits.filter((e) => e.id === id).map((e) => e.patch) : [])),
     ...(at ? { reviewedAt: at, reviewedBy: USER.id } : {}),
   };
 }
@@ -240,13 +246,28 @@ async function answer(method: string, url: URL, body: string): Promise<Response>
       Object.assign(world, afterMark.shift());
       return json(detail(id));
     }
-    if (section === 'comments') return json([]);
+    if (section === 'comments') {
+      if (method !== 'POST') return json([]);
+      await commentGate.pass();
+      return json({
+        id: 'c-1', issueId: id, author: USER.username, authorUserId: USER.id, authorType: 'human',
+        body: (JSON.parse(body) as { body: string }).body, version: 1,
+        createdAt: new Date().toISOString(), mentions: [],
+      }, 201);
+    }
     if (section === 'dependencies') return json({ outgoing: [], incoming: [] });
     if (section === 'activity') return json({ items: [] });
     if (section === undefined) {
       if (method === 'PATCH') {
-        if ((JSON.parse(body) as { reviewRequired?: boolean }).reviewRequired === false) flagOff.add(id);
-        Object.assign(world, afterMark.shift());
+        const patch = JSON.parse(body) as Record<string, unknown>;
+        if ('reviewRequired' in patch) {
+          if (patch.reviewRequired === false) flagOff.add(id);
+          Object.assign(world, afterMark.shift());
+        } else {
+          edits.push({ id, patch });
+          await editGate.pass();
+          if (editStatus !== 200) return json({ error: 'forbidden', message: 'refused' }, editStatus);
+        }
       }
       const card = detail(id);
       return card ? json(card) : json({ error: 'issue_not_found' }, 404);
@@ -405,6 +426,10 @@ beforeEach(() => {
   markStatus = 200;
   failLists = 0;
   modalViews = [];
+  editStatus = 200;
+  edits = [];
+  editGate = new Gate();
+  commentGate = new Gate();
   markGate = new Gate();
   listGate = new Gate();
   vi.stubGlobal(
@@ -427,6 +452,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  editGate.release();
+  commentGate.release();
   markGate.release();
   listGate.release();
   cleanup();
@@ -1009,6 +1036,151 @@ describe('the focus after the step', () => {
     expect(address()).toBe(`/${Q}`);
     expect($('.details-sheet')).toBeNull();
     expect([$('.col-tasks-header'), $('.zone-tab-active')]).toContain(document.activeElement);
+  });
+});
+
+describe('the card holds text the server does not have', () => {
+  const composer = () => screen.getByLabelText<HTMLTextAreaElement>('Add comment');
+  const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+
+  /** Opens the empty description for editing and types into it. */
+  function describeAs(value: string): HTMLElement {
+    fireEvent.click(screen.getByRole('button', { name: 'Add description' }));
+    const editor = screen.getByRole('textbox', { name: 'Description' });
+    type(editor, value);
+    return editor;
+  }
+
+  /** Presses the button and stops where the list is being read again. */
+  async function pressAndHoldList() {
+    listGate.hold();
+    await press();
+    await waitFor(() => expect(listGate.waiting).toBe(1));
+  }
+
+  async function landList(expected: string[]) {
+    listGate.release();
+    await waitFor(() => expect(shown()).toEqual(expected));
+    await flush();
+  }
+
+  /** No step was taken, and the next read of the list takes none either. */
+  async function stays(entries: number) {
+    expect(since(entries)).toEqual([]);
+    await reread();
+    expect(since(entries)).toEqual([]);
+    expect(await cardShows(B)).toBeTruthy();
+  }
+
+  test('a comment typed before the mark', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    type(composer(), 'half a thought');
+    await mark();
+    expect(shown()).toEqual([A, C]);
+    await stays(entries);
+    expect(composer().value).toBe('half a thought');
+
+    // The step is gone for good, not put off until the text is.
+    type(composer(), '');
+    await stays(entries);
+  });
+
+  test('a comment typed while the list was read', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    type(composer(), 'half a thought');
+    await landList([A, C]);
+    await stays(entries);
+    expect(composer().value).toBe('half a thought');
+  });
+
+  test('a description not saved yet: it is saved to the marked task', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    // Whether the save waits for its timer or for the answer, it is not there yet.
+    editGate.hold();
+    const editor = describeAs('new text');
+    await landList([A, C]);
+    expect(since(entries)).toEqual([]);
+
+    fireEvent.blur(editor);
+    await waitFor(() => expect(editGate.waiting).toBe(1));
+    editGate.release();
+    await settled();
+    expect(edits).toEqual([{ id: B, patch: { description: 'new text' } }]);
+    await stays(entries);
+  });
+
+  test('a description the server refused', async () => {
+    editStatus = 403;
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    fireEvent.blur(describeAs('new text'));
+    await waitFor(() => expect(edits).toHaveLength(1));
+    await settled();
+    await mark();
+    expect(shown()).toEqual([A, C]);
+    await stays(entries);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' }).value).toBe('new text');
+  });
+
+  test('text in an open form of the card', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    fireEvent.click(screen.getByRole('button', { name: /add reminder/i }));
+    type(screen.getByLabelText('Reminder note'), 'look again');
+    await mark();
+    expect(shown()).toEqual([A, C]);
+    await stays(entries);
+  });
+
+  test('the only task of the list: the card stays open', async () => {
+    const only = rows(B);
+    know(only);
+    world.delegated = only;
+    afterMark = [{ delegated: [] }];
+    await open(`/issues/${B}${Q}`, B, [B]);
+    const entries = journal.length;
+    type(composer(), 'half a thought');
+    await mark();
+    expect(shown()).toEqual([]);
+    await stays(entries);
+    expect(composer().value).toBe('half a thought');
+  });
+
+  test('a comment posted before the list arrived: the step is taken', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    commentGate.hold();
+    type(composer(), 'a whole thought');
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => expect(commentGate.waiting).toBe(1));
+    await pressAndHoldList();
+    commentGate.release();
+    await waitFor(() => expect(composer().value).toBe(''));
+    listGate.release();
+    await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
+    expect(await cardShows(C)).toBeTruthy();
+  });
+
+  test('a description saved before the list arrived: the step is taken', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    await pressAndHoldList();
+    fireEvent.blur(describeAs('new text'));
+    await waitFor(() => expect(edits).toHaveLength(1));
+    await flush();
+    listGate.release();
+    await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
+    expect(await cardShows(C)).toBeTruthy();
   });
 });
 

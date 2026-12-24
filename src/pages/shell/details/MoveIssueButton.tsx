@@ -23,6 +23,7 @@ import { refusalReason } from '../../../lib/saveFailureReason';
 import { SkeinTooltip } from '../../../components/SkeinTooltip';
 import { useToaster } from '../../../components/Toaster';
 import { issueDetailKey, issueDependenciesKey } from '../../../lib/useIssueDetail';
+import { useUnsavedText } from '../../../lib/unsavedText';
 
 /**
  * MoveIssueButton — sk-35.
@@ -63,6 +64,7 @@ export function MoveIssueButton({ issue }: MoveIssueButtonProps) {
   const toast = useToaster();
   const [opened, setOpened] = useState(false);
   const [selected, setSelected] = useState<string>('');
+  useUnsavedText(opened && selected.trim() !== '');
   // sk-35 TS-W5 — in-dialog error mirrored alongside the global toast
   // trail. Cleared on each open + on successful move.
   const [moveError, setMoveError] = useState<string | null>(null);

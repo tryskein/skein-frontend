@@ -17,6 +17,7 @@ import {
   isDoneOutcome,
   isKnownCloseOutcome,
 } from '../../../lib/closeOutcome';
+import { useUnsavedText } from '../../../lib/unsavedText';
 import { issueDependenciesKey } from '../../../lib/useIssueDetail';
 import {
   CloseOutcomePicker,
@@ -99,6 +100,7 @@ export function CloseOutcomeControl({ issue, onUpdateField }: CloseOutcomeContro
   const [opened, setOpened] = useState(false);
   const [outcome, setOutcome] = useState<CloseOutcome>('done');
   const [target, setTarget] = useState('');
+  useUnsavedText(opened && target.trim() !== '');
   const [saving, setSaving] = useState(false);
 
   // sk-540.2 — edges for exception (a); see the file's doc block.
