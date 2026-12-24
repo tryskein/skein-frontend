@@ -524,11 +524,13 @@ function CommentRow({
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState(comment.body);
-  useCardHold(editing && editDraft.trim() !== comment.body.trim());
   const [editError, setEditError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const isDeleted = comment.deletedAt != null;
+  // Only while the editor is drawn: a comment deleted by someone else during
+  // the edit draws its tombstone instead and leaves `editing` as it was.
+  useCardHold(editing && !isDeleted && editDraft.trim() !== comment.body.trim());
   // sk-57 — author-only edit. Compare the comment's authorUserId to the
   // signed-in caller; both must be present and equal.
   const isAuthor =

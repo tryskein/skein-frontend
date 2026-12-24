@@ -17,11 +17,11 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationTyp
 import { useEffect } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { IssueDetail, IssueSummary, IssueTreeNode } from '../../../api/issues';
+import type { CommentDTO, IssueDetail, IssueSummary, IssueTreeNode } from '../../../api/issues';
 import { AuthProvider } from '../../../auth/AuthContext';
 import { KANBAN_CLOSED_WINDOW_DAYS } from '../../../lib/kanbanBoard';
 import { invalidateForSignal } from '../../../lib/livePersonalSignal';
-import { issueDetailKey } from '../../../lib/useIssueDetail';
+import { issueCommentsKey, issueDetailKey } from '../../../lib/useIssueDetail';
 import { remindersListKey } from '../../../lib/useReminders';
 import { uiPrefsKey } from '../../../lib/useUiPrefs';
 import { setViewportWidth } from '../../../test/viewport';
@@ -131,6 +131,8 @@ let modalViews: string[];
 let editStatus: number;
 let edits: Array<{ id: string; patch: Record<string, unknown> }>;
 let editGate: Gate;
+/** The thread of every card. */
+let comments: CommentDTO[];
 let commentGate: Gate;
 let markGate: Gate;
 let listGate: Gate;
@@ -247,7 +249,7 @@ async function answer(method: string, url: URL, body: string): Promise<Response>
       return json(detail(id));
     }
     if (section === 'comments') {
-      if (method !== 'POST') return json([]);
+      if (method !== 'POST') return json(comments);
       await commentGate.pass();
       return json({
         id: 'c-1', issueId: id, author: USER.username, authorUserId: USER.id, authorType: 'human',
@@ -428,6 +430,7 @@ beforeEach(() => {
   modalViews = [];
   editStatus = 200;
   edits = [];
+  comments = [];
   editGate = new Gate();
   commentGate = new Gate();
   markGate = new Gate();
@@ -1206,6 +1209,27 @@ describe('the card holds text the server does not have', () => {
     listGate.release();
     await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
     expect(await cardShows(C)).toBeTruthy();
+  });
+
+  test('an edited comment deleted by someone else: the step is taken', async () => {
+    const at = '2026-10-02T10:00:00Z';
+    comments = [{
+      id: 'c-9', issueId: B, author: USER.username, authorUserId: USER.id, authorType: 'human',
+      authorKind: 'human', body: 'first', createdAt: at, updatedAt: at, version: 1, mentions: [],
+    }];
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const block = document.querySelector<HTMLElement>('.comment-block')!;
+    fireEvent.click(within(block).getByRole('button', { name: 'Edit' }));
+    type(screen.getByLabelText('Edit comment'), 'second');
+
+    comments = [{ ...comments[0], body: '', deletedAt: at, version: 2 }];
+    await reread(issueCommentsKey(B));
+    expect(screen.getByText('comment deleted')).toBeTruthy();
+    expect(screen.queryByLabelText('Edit comment')).toBeNull();
+
+    await mark();
+    expect(address()).toBe(`/issues/${C}${Q}`);
   });
 
   test('a description saved before the list arrived: the step is taken', async () => {
