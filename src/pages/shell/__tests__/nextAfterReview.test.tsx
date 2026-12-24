@@ -1175,6 +1175,24 @@ describe('the card holds text the server does not have', () => {
     await stays(entries);
   });
 
+  test('a title erased and never sent', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    await pressAndHoldList();
+    const title = screen.getByDisplayValue<HTMLTextAreaElement>(titleOf(B));
+    type(title, '');
+    // Leaving the field saves at once, as the timer does later.
+    fireEvent.blur(title);
+    await flush();
+    await landList([A, C]);
+    await reread();
+    expect(since(entries)).toEqual([]);
+    expect(edits).toEqual([]);
+    expect(title.isConnected).toBe(true);
+    expect(title.value).toBe('');
+  });
+
   test('a comment posted before the list arrived: the step is taken', async () => {
     threeRows();
     await open(`/issues/${B}${Q}`, B, [A, B, C]);

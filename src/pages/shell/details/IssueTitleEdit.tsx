@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCardHold } from '../../../lib/cardHold';
 import { useInlineEdit } from '../../../lib/useInlineEdit';
 import { saveFailureReason } from '../../../lib/saveFailureReason';
 
@@ -40,6 +41,9 @@ export function IssueTitleEdit({ initial, onSave, lockedByUsername }: IssueTitle
       await onSave(trimmed);
     },
   });
+
+  // An erased title is never sent, yet the hook above takes it for saved.
+  useCardHold(edit.value.trim() === '');
 
   // Auto-grow: reset height then read scrollHeight (browser computes
   // the natural height needed for the current content); apply back as
