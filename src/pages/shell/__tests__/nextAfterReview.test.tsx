@@ -810,6 +810,25 @@ describe('when the step is taken', () => {
     expect(since(entries)).toEqual([{ url: `/issues/${D}${Q}`, type: 'PUSH' }]);
   });
 
+  test('another read that failed while the mark was on its way does not cancel it', async () => {
+    threeRows();
+    await open(`/issues/${B}${Q}`, B, [A, B, C]);
+    const entries = journal.length;
+    markGate.hold();
+    await press();
+    await waitFor(() => expect(markGate.waiting).toBe(1));
+    failLists = 1;
+    await act(async () => { await qc.invalidateQueries({ queryKey: ['tasks'] }); });
+    await flush();
+    expect(failLists).toBe(0);
+    expect(since(entries)).toEqual([]);
+
+    markGate.release();
+    await waitFor(() => expect(address()).toBe(`/issues/${C}${Q}`));
+    await settled();
+    expect(since(entries)).toEqual([{ url: `/issues/${C}${Q}`, type: 'PUSH' }]);
+  });
+
   test('the last loaded row with a next page: the row that moved into its place', async () => {
     const [a, b, n] = rows(A, B, N);
     know([a, b, n]);
