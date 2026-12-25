@@ -2,6 +2,11 @@
 
 All notable changes to **skein-frontend** (React 19 + Vite + TypeScript + Mantine 7 SPA).
 
+## [2.4.0] - 2026-12-25
+
+- After "Mark as reviewed" takes the open task out of the list, the card moves to the task that was below it on screen, in the order of the current view (list, tree or board); after the last row it moves to the one above, and an emptied list closes the card. The card stays where it is when the mark fails, when the task is still in the list, or while the card holds unsaved text or an open dialog or menu. Keyboard focus stays on the card, or goes to the Tasks column when the card closes (sk-1272).
+- A review mark answered after another task was opened no longer writes its result into the card of that task (sk-1272).
+
 ## [2.3.2] - 2026-12-10
 
 - Security: the image runs on the official nginx 1.30.8 image with current Alpine packages; the user (uid 101), port 5102 and the read-only root file system are unchanged (sk-1171).
